@@ -73,20 +73,8 @@ export default function QuestionBankTool() {
   const [parseMode, setParseMode] = useState<'llm' | 'custom_single' | 'multiple_select'>('custom_single');
   const [userFormat, setUserFormat] = useState('');
   const [totalQuestions, setTotalQuestions] = useState(0);
-  const [exportQuestionType, setExportQuestionType] = useState<'multiple_choice' | 'multiple_select'>('multiple_choice');
   const [showGuide, setShowGuide] = useState(false);
   const [partialCreditMethod, setPartialCreditMethod] = useState<'none' | 'halves' | 'EDC'>('none');
-
-  // Khi thay đổi parseMode, tự động sync exportQuestionType cho phù hợp
-  const handleParseModeChange = (newMode: 'llm' | 'custom_single' | 'multiple_select') => {
-    setParseMode(newMode);
-    if (newMode === 'multiple_select') {
-      setExportQuestionType('multiple_select');
-    } else {
-      // LLM hoặc custom_single đều mặc định export multiple_choice
-      setExportQuestionType('multiple_choice');
-    }
-  };
 
   // Tạo bộ câu hỏi mới (làm sạch dữ liệu và về bước 1)
   const handleCreateNew = () => {
@@ -193,7 +181,6 @@ export default function QuestionBankTool() {
       // Convert startTime to UTC ISO string with T và Z
       const startIso = startTime ? startTime.toDate().toISOString().replace('.000', '') : '2030-01-01T00:00:00Z';
       formData.append("start_time", startIso);
-      formData.append("question_type", exportQuestionType); // <--- truyền loại export
       formData.append("partial_credit", partialCreditMethod);
       const res = await fetch(`${BACKEND}/api/v1/export/library`, {
         method: "POST",
@@ -286,7 +273,7 @@ export default function QuestionBankTool() {
           <RadioGroup
             row
             value={parseMode}
-            onChange={e => handleParseModeChange(e.target.value as 'llm' | 'custom_single' | 'multiple_select')}
+            onChange={e => setParseMode(e.target.value as 'llm' | 'custom_single' | 'multiple_select')}
             sx={{ mb: 2 }}
           >
             <FormControlLabel value="custom_single" control={<Radio />} label="Custom parser — một đáp án đúng" />
@@ -693,20 +680,9 @@ Câu hỏi có nhiều đáp án đúng?
               <Button onClick={handleEditSave} variant="contained">Lưu</Button>
             </DialogActions>
           </Dialog>
-          <Box sx={{ mb: 2 }}>
-            <Typography variant="subtitle2" sx={{ mb: 1 }}>Chọn loại export:</Typography>
-            <RadioGroup
-              row
-              value={exportQuestionType}
-              onChange={e => setExportQuestionType(e.target.value as 'multiple_choice' | 'multiple_select')}
-            >
-              <FormControlLabel value="multiple_choice" control={<Radio />} label="Multiple Choice (1 đáp án đúng)" />
-              <FormControlLabel value="multiple_select" control={<Radio />} label="Multiple Selection (nhiều đáp án đúng)" />
-            </RadioGroup>
-          </Box>
 
           {/* Tùy chọn Partial Credit cho câu nhiều đáp án */}
-          {(exportQuestionType === 'multiple_select' || processedQuestions.some(q => q.type === 'multiple_select')) && (
+          {processedQuestions.some(q => q.type === 'multiple_select') && (
             <Box sx={{ mb: 3, p: 2, bgcolor: '#fbfbfb', borderRadius: 2, border: '1px solid #e0e0e0' }}>
               <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
                 Chế độ tính điểm câu nhiều đáp án (Partial Credit):

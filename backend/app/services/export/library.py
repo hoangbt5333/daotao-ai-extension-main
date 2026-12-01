@@ -95,9 +95,9 @@ class LibraryExporter(Exporter):
             question_id = self._generate_uuid()
             problem_ids.append(question_id)
             
-            # Nếu là multiple_select và chưa có type thì ép type
-            if question_type == "multiple_select":
-                question_data["type"] = "multiple_select"
+            # Chỉ gán mặc định nếu câu hỏi chưa có type
+            if not question_data.get("type"):
+                question_data["type"] = question_type
             
             display_name = resolve_question_display_name(question_data, i, used_names)
             
