@@ -43,8 +43,12 @@ class LibraryExporter(Exporter):
             if q_type == "multiple_select":
                 if len(choices) < 2 or len(correct) < 1:
                     return False
-            elif q_type == "multiple_choice":
+            elif q_type in ["multiple_choice", "dropdown"]:
                 if len(choices) < 2 or len(correct) != 1:
+                    return False
+            elif q_type in ["text_input", "numerical"]:
+                has_ans = q.get("correct_answer") is not None and str(q.get("correct_answer")).strip() != ""
+                if not has_ans and len(correct) < 1:
                     return False
 
         return True
