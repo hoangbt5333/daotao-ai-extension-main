@@ -14,6 +14,7 @@ class QuestionType(Enum):
     MULTIPLE_SELECT = "multiple_select"
     TEXT_INPUT = "text_input"
     NUMERICAL = "numerical"
+    DROPDOWN = "dropdown"
     TRUE_FALSE = "true_false"
     ESSAY = "essay"
 
@@ -76,7 +77,7 @@ class Question:
     
     def is_correct(self, answer: Any) -> bool:
         """Check if the given answer is correct"""
-        if self.question_type == QuestionType.MULTIPLE_CHOICE:
+        if self.question_type in [QuestionType.MULTIPLE_CHOICE, QuestionType.DROPDOWN]:
             return answer in self.correct_answers
         elif self.question_type == QuestionType.MULTIPLE_SELECT:
             return set(answer) == set(self.correct_answers)
@@ -95,7 +96,7 @@ class Question:
         if not self.question:
             return False
         
-        if self.question_type in [QuestionType.MULTIPLE_CHOICE, QuestionType.MULTIPLE_SELECT]:
+        if self.question_type in [QuestionType.MULTIPLE_CHOICE, QuestionType.MULTIPLE_SELECT, QuestionType.DROPDOWN]:
             if not self.choices:
                 return False
             if not self.correct_answers:
@@ -103,7 +104,7 @@ class Question:
             if max(self.correct_answers) >= len(self.choices):
                 return False
         
-        if self.question_type == QuestionType.MULTIPLE_CHOICE and len(self.correct_answers) != 1:
+        if self.question_type in [QuestionType.MULTIPLE_CHOICE, QuestionType.DROPDOWN] and len(self.correct_answers) != 1:
             return False
         
         return True

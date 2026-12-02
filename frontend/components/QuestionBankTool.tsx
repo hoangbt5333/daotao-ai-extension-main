@@ -42,6 +42,11 @@ interface Question {
   type: string;
   choices: string[];
   correct_answers: number[];
+  correct_answer?: string;
+  additional_answers?: string[];
+  case_sensitive?: boolean;
+  tolerance?: string;
+  explanation?: string;
   tags: string[];
   topic?: string;
   is_valid?: boolean;
@@ -69,8 +74,9 @@ export default function QuestionBankTool() {
   const [editImage, setEditImage] = useState<File | null>(null);
   const [editTags, setEditTags] = useState<string[]>([]);
   const [editTagInput, setEditTagInput] = useState<string>("");
-  // parseMode: 'llm' | 'custom_single' | 'multiple_select'
-  const [parseMode, setParseMode] = useState<'llm' | 'custom_single' | 'multiple_select'>('custom_single');
+  // parseMode: 'llm' | 'custom_single' | 'multiple_select' | 'text_input' | 'numerical' | 'dropdown'
+  type ParseMode = 'llm' | 'custom_single' | 'multiple_select' | 'text_input' | 'numerical' | 'dropdown';
+  const [parseMode, setParseMode] = useState<ParseMode>('custom_single');
   const [userFormat, setUserFormat] = useState('');
   const [totalQuestions, setTotalQuestions] = useState(0);
   const [showGuide, setShowGuide] = useState(false);
@@ -120,6 +126,9 @@ export default function QuestionBankTool() {
         // Multiple Selection — nhiều đáp án đúng: parse_multiple_select_questions_from_text()
         formData.append("mode", "custom");
         formData.append("user_format", "multiple_select");
+      } else if (parseMode === 'text_input' || parseMode === 'numerical' || parseMode === 'dropdown') {
+        formData.append("mode", "custom");
+        formData.append("user_format", parseMode);
       }
       const res = await fetch(`${BACKEND}/api/v1/questions/process`, {
         method: "POST",
@@ -158,17 +167,29 @@ export default function QuestionBankTool() {
       return;
     }
 
-    // Validation trước khi export: tối thiểu 2 đáp án, ít nhất 1 đáp án đúng
+    // Validation trước khi export theo loại câu hỏi
     for (let i = 0; i < processedQuestions.length; i++) {
       const q = processedQuestions[i];
       const qName = q.name || `Câu ${i + 1}`;
-      if (!q.choices || q.choices.length < 2) {
-        alert(`Lỗi tại [${qName}]: Phải có ít nhất 2 đáp án lựa chọn!`);
-        return;
-      }
-      if (!q.correct_answers || q.correct_answers.length === 0) {
-        alert(`Lỗi tại [${qName}]: Phải có ít nhất 1 đáp án đúng!`);
-        return;
+      if (q.type === 'text_input' || q.type === 'numerical') {
+        const ans = (q.correct_answer ?? (q.correct_answers?.[0] !== undefined ? String(q.correct_answers[0]) : '')).trim();
+        if (!ans) {
+          alert(`Lỗi tại [${qName}]: Phải có đáp án đúng!`);
+          return;
+        }
+        if (q.type === 'numerical' && isNaN(Number(ans))) {
+          alert(`Lỗi tại [${qName}]: Đáp án số không hợp lệ ("${ans}")!`);
+          return;
+        }
+      } else {
+        if (!q.choices || q.choices.length < 2) {
+          alert(`Lỗi tại [${qName}]: Phải có ít nhất 2 đáp án lựa chọn!`);
+          return;
+        }
+        if (!q.correct_answers || q.correct_answers.length === 0) {
+          alert(`Lỗi tại [${qName}]: Phải có ít nhất 1 đáp án đúng!`);
+          return;
+        }
       }
     }
     setLoading(true);
@@ -215,19 +236,30 @@ export default function QuestionBankTool() {
       alert("Nội dung câu hỏi không được để trống!");
       return;
     }
-    if (!editQuestion.choices || editQuestion.choices.length < 2) {
-      alert("Câu hỏi phải có ít nhất 2 đáp án lựa chọn!");
-      return;
-    }
 
-    // Đảm bảo correct_answers là mảng số
-    const correctAnswers = Array.isArray(editQuestion.correct_answers)
-      ? editQuestion.correct_answers.map(n => typeof n === 'string' ? parseInt(n) : n).filter(n => !isNaN(n))
-      : [];
-
-    if (correctAnswers.length === 0) {
-      alert("Vui lòng chọn ít nhất 1 đáp án đúng!");
-      return;
+    let correctAnswers: number[] = [];
+    if (editQuestion.type === 'text_input' || editQuestion.type === 'numerical') {
+      const ans = (editQuestion.correct_answer || '').trim();
+      if (!ans) {
+        alert("Vui lòng nhập đáp án đúng!");
+        return;
+      }
+      if (editQuestion.type === 'numerical' && isNaN(Number(ans))) {
+        alert(`Đáp án số không hợp lệ ("${ans}")!`);
+        return;
+      }
+    } else {
+      if (!editQuestion.choices || editQuestion.choices.length < 2) {
+        alert("Câu hỏi phải có ít nhất 2 đáp án lựa chọn!");
+        return;
+      }
+      correctAnswers = Array.isArray(editQuestion.correct_answers)
+        ? editQuestion.correct_answers.map(n => typeof n === 'string' ? parseInt(n) : n).filter(n => !isNaN(n))
+        : [];
+      if (correctAnswers.length === 0) {
+        alert("Vui lòng chọn ít nhất 1 đáp án đúng!");
+        return;
+      }
     }
 
     const updated = [...processedQuestions];
@@ -236,6 +268,8 @@ export default function QuestionBankTool() {
       tags: editTags,
       image_url: editImage ? URL.createObjectURL(editImage) : editQuestion.image_url,
       correct_answers: correctAnswers,
+      is_valid: true,
+      errors: [],
     };
     setProcessedQuestions(updated);
     setTotalQuestions(updated.length);
@@ -273,11 +307,14 @@ export default function QuestionBankTool() {
           <RadioGroup
             row
             value={parseMode}
-            onChange={e => setParseMode(e.target.value as 'llm' | 'custom_single' | 'multiple_select')}
+            onChange={e => setParseMode(e.target.value as ParseMode)}
             sx={{ mb: 2 }}
           >
-            <FormControlLabel value="custom_single" control={<Radio />} label="Custom parser — một đáp án đúng" />
-            <FormControlLabel value="multiple_select" control={<Radio />} label="Multiple Selection — nhiều đáp án đúng" />
+            <FormControlLabel value="custom_single" control={<Radio />} label="Một đáp án (Multiple Choice)" />
+            <FormControlLabel value="multiple_select" control={<Radio />} label="Nhiều đáp án (Multiple Select)" />
+            <FormControlLabel value="text_input" control={<Radio />} label="Nhập text (Text Input)" />
+            <FormControlLabel value="numerical" control={<Radio />} label="Nhập số (Numerical)" />
+            <FormControlLabel value="dropdown" control={<Radio />} label="Danh sách thả xuống (Dropdown)" />
             <FormControlLabel value="llm" control={<Radio />} label="Để AI tự nhận diện (LLM)" />
           </RadioGroup>
           {parseMode !== 'llm' && (
@@ -334,6 +371,50 @@ Câu hỏi có nhiều đáp án đúng?
                 • Dùng <code>[x]</code> cho các đáp án đúng, <code>[ ]</code> cho các đáp án sai.<br/>
                 • <strong>Lưu ý:</strong> Ký hiệu <code>(!)</code> và <code>(@)</code> chỉ dùng cho câu một đáp án (Multiple Choice). Câu nhiều đáp án (Multiple Selection) không hỗ trợ xáo trộn hoặc cố định vị trí theo cơ chế này (ký hiệu ! và @ nếu có sẽ bị bỏ qua).<br/>
                 • Có thể thêm <code>de0</code>, <code>de1</code>… hoặc <code>@tag: tag1, tag2</code> trước câu hỏi.
+              </Alert>
+            )}
+            {parseMode === 'text_input' && (
+              <Alert severity="info" sx={{ mb: 1 }}>
+                <strong>Hướng dẫn cú pháp — Nhập text (Text Input):</strong><br/>
+                <pre style={{ margin: '8px 0', fontFamily: 'monospace', fontSize: '0.85em', background: '#f5f5f5', padding: '8px', borderRadius: '4px' }}>
+{`@tag: Chuong1
+Điền từ còn thiếu (không phân biệt hoa thường)
+= abc
+
+Thủ đô của Việt Nam là gì?
+= Hà Nội
+or= Ha Noi`}
+                </pre>
+                • Dòng bắt đầu bằng <code>=</code> là đáp án đúng chính; thêm <code>or=</code> nếu muốn chấp nhận thêm đáp án phụ.<br/>
+                • Có thể thêm <code>[explanation] ... [explanation]</code> ở cuối câu hỏi để giải thích đáp án.
+              </Alert>
+            )}
+            {parseMode === 'numerical' && (
+              <Alert severity="info" sx={{ mb: 1 }}>
+                <strong>Hướng dẫn cú pháp — Nhập số (Numerical Input):</strong><br/>
+                <pre style={{ margin: '8px 0', fontFamily: 'monospace', fontSize: '0.85em', background: '#f5f5f5', padding: '8px', borderRadius: '4px' }}>
+{`@tag: Chuong1
+Hãy tính kết quả biểu thức sau: 10/3
+= 3.33 +-1%
+
+Thời gian truyền 10MB qua 1Mbps là bao nhiêu giây?
+= 80
+[explanation]
+10MB = 80M bits, thời gian = 80s
+[explanation]`}
+                </pre>
+                • Dòng <code>= số</code> hoặc <code>= số +-sai_số</code> (ví dụ <code>+-1%</code> hoặc <code>+-0.01</code>).
+              </Alert>
+            )}
+            {parseMode === 'dropdown' && (
+              <Alert severity="info" sx={{ mb: 1 }}>
+                <strong>Hướng dẫn cú pháp — Danh sách thả xuống (Dropdown):</strong><br/>
+                <pre style={{ margin: '8px 0', fontFamily: 'monospace', fontSize: '0.85em', background: '#f5f5f5', padding: '8px', borderRadius: '4px' }}>
+{`@tag: Chuong1
+Câu hỏi dạng dropdown:
+[[sai 1, (đúng), sai 2]]`}
+                </pre>
+                • Liệt kê các lựa chọn trong <code>[[...]]</code> phân cách bằng dấu phẩy; bọc đáp án đúng trong dấu ngoặc đơn <code>(...)</code>.
               </Alert>
             )}
           </Collapse>
@@ -465,7 +546,10 @@ Câu hỏi có nhiều đáp án đúng?
                       <Box>
                         {/* Question type and choices */}
                         <Typography variant="body2" color="text.secondary" mb={1}>
-                          <strong>Loại:</strong> {q.type} | <strong>Đáp án:</strong> {q.correct_answers?.map(i => q.choices?.[i] || `Đáp án ${i}`).join(', ') || 'Không có'}
+                          <strong>Loại:</strong> {q.type} | <strong>Đáp án:</strong>{' '}
+                          {q.type === 'text_input' || q.type === 'numerical'
+                            ? `${q.correct_answer || 'Không có'}${q.tolerance ? ` (±${q.tolerance})` : ''}${q.additional_answers?.length ? ` (hoặc: ${q.additional_answers.join(', ')})` : ''}${q.case_sensitive ? ' [Phân biệt hoa/thường]' : ''}`
+                            : (q.correct_answers?.map(i => q.choices?.[i] || `Đáp án ${i}`).join(', ') || 'Không có')}
                         </Typography>
                         {/* Choices */}
                         {q.choices && q.choices.length > 0 && (
@@ -542,7 +626,7 @@ Câu hỏi có nhiều đáp án đúng?
                     setEditQuestion(q => {
                       if (!q) return q;
                       let newCorrectAnswers = [...(q.correct_answers || [])];
-                      if (newType === 'multiple_choice') {
+                      if (newType === 'multiple_choice' || newType === 'dropdown') {
                         // Chuyển sang 1 đáp án: giữ đáp án đầu tiên nếu có
                         newCorrectAnswers = newCorrectAnswers.length > 0 ? [newCorrectAnswers[0]] : [];
                       } else if (newType === 'multiple_select') {
@@ -559,8 +643,9 @@ Câu hỏi có nhiều đáp án đúng?
                 >
                   <MenuItem value="multiple_choice">Trắc nghiệm 1 đáp án</MenuItem>
                   <MenuItem value="multiple_select">Trắc nghiệm nhiều đáp án</MenuItem>
-                  <MenuItem value="text_input">Tự luận (text input)</MenuItem>
-                  <MenuItem value="numerical">Tự luận số (numerical)</MenuItem>
+                  <MenuItem value="dropdown">Danh sách thả xuống (dropdown)</MenuItem>
+                  <MenuItem value="text_input">Nhập text (text input)</MenuItem>
+                  <MenuItem value="numerical">Nhập số (numerical)</MenuItem>
                 </Select>
               </FormControl>
               <TextField
@@ -582,8 +667,8 @@ Câu hỏi có nhiều đáp án đúng?
                 onChange={e => setEditQuestion(q => q ? { ...q, question: e.target.value } : q)}
                 sx={{ mb: 2 }}
               />
-              {/* Đáp án: chỉ hiển thị nếu là multiple_choice hoặc multiple_select */}
-              {(editQuestion?.type === 'multiple_choice' || editQuestion?.type === 'multiple_select') && (
+              {/* Đáp án: hiển thị cho multiple_choice, multiple_select, dropdown */}
+              {(editQuestion?.type === 'multiple_choice' || editQuestion?.type === 'multiple_select' || editQuestion?.type === 'dropdown') && (
                 <>
                   <Typography variant="subtitle2" sx={{ mt: 1, mb: 1 }}>Các lựa chọn đáp án:</Typography>
                   {editQuestion?.choices?.map((choice, i) => (
@@ -614,6 +699,68 @@ Câu hỏi có nhiều đáp án đúng?
                   <Button variant="outlined" onClick={() => setEditQuestion(q => q ? { ...q, choices: [...(q.choices || []), ''] } : q)} sx={{ mb: 2 }}>Thêm đáp án</Button>
                 </>
               )}
+              {/* Đáp án cho text_input */}
+              {editQuestion?.type === 'text_input' && (
+                <Box sx={{ mb: 2 }}>
+                  <TextField
+                    fullWidth
+                    label="Đáp án đúng"
+                    value={editQuestion.correct_answer || ''}
+                    onChange={e => setEditQuestion(q => q ? { ...q, correct_answer: e.target.value } : q)}
+                    sx={{ mb: 2 }}
+                  />
+                  <TextField
+                    fullWidth
+                    multiline
+                    minRows={2}
+                    label="Đáp án chấp nhận thêm (mỗi dòng 1 đáp án, tùy chọn)"
+                    value={(editQuestion.additional_answers || []).join('\n')}
+                    onChange={e => {
+                      const extras = e.target.value.split('\n').map(s => s.trim()).filter(Boolean);
+                      setEditQuestion(q => q ? { ...q, additional_answers: extras } : q);
+                    }}
+                    sx={{ mb: 1 }}
+                  />
+                  <FormControlLabel
+                    control={
+                      <Checkbox
+                        checked={Boolean(editQuestion.case_sensitive)}
+                        onChange={e => setEditQuestion(q => q ? { ...q, case_sensitive: e.target.checked } : q)}
+                      />
+                    }
+                    label="Phân biệt chữ hoa và chữ thường (case sensitive)"
+                  />
+                </Box>
+              )}
+              {/* Đáp án cho numerical */}
+              {editQuestion?.type === 'numerical' && (
+                <Box sx={{ mb: 2 }}>
+                  <TextField
+                    fullWidth
+                    label="Đáp án số"
+                    value={editQuestion.correct_answer || ''}
+                    onChange={e => setEditQuestion(q => q ? { ...q, correct_answer: e.target.value } : q)}
+                    placeholder="Ví dụ: 80 hoặc 3.33"
+                    sx={{ mb: 2 }}
+                  />
+                  <TextField
+                    fullWidth
+                    label="Sai số cho phép (tùy chọn)"
+                    value={editQuestion.tolerance || ''}
+                    onChange={e => setEditQuestion(q => q ? { ...q, tolerance: e.target.value } : q)}
+                    placeholder="Ví dụ: 1% hoặc 0.01"
+                  />
+                </Box>
+              )}
+              <TextField
+                fullWidth
+                multiline
+                minRows={2}
+                label="Giải thích đáp án (tùy chọn)"
+                value={editQuestion?.explanation || ''}
+                onChange={e => setEditQuestion(q => q ? { ...q, explanation: e.target.value } : q)}
+                sx={{ mb: 2 }}
+              />
                              {/* Tags: nhập theo dấu phẩy */}
                <Typography variant="subtitle2" sx={{ mt: 2, mb: 1 }}>Tags:</Typography>
                <TextField

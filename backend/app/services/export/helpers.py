@@ -59,10 +59,37 @@ def resolve_question_display_name(
     return suffixed_name
 
 
+def _get_single_answer_text(question_data: Dict[str, Any]) -> str:
+    """Lấy đáp án chính dạng chuỗi cho câu hỏi text_input / numerical."""
+    raw = question_data.get("correct_answer")
+    if raw is not None and str(raw).strip() != "":
+        return str(raw).strip()
+    correct_answers = question_data.get("correct_answers") or []
+    if isinstance(correct_answers, list) and len(correct_answers) > 0:
+        return str(correct_answers[0]).strip()
+    return ""
+
+
+def _append_solution_xml(parent_elem: etree._Element, explanation: Optional[str]) -> None:
+    """Thêm thẻ <solution><div class='detailed-solution'> nếu có giải thích."""
+    if not explanation or not str(explanation).strip():
+        return
+    lines = [line.strip() for line in str(explanation).strip().splitlines() if line.strip()]
+    if not lines:
+        return
+    sol = etree.SubElement(parent_elem, "solution")
+    div = etree.SubElement(sol, "div", attrib={"class": "detailed-solution"})
+    header = etree.SubElement(div, "p")
+    header.text = "Giải thích"
+    for line in lines:
+        p = etree.SubElement(div, "p")
+        p.text = line
+
+
 def create_markdown_content(question_data: Dict[str, Any]) -> str:
     """
     Create markdown content for problem according to Open edX Studio Simple Editor plain format.
-    Plain format (matches library.mau_chuan.tar.gz reference):
+    Plain format (matches library.mau_chuan.tar.gz & text_numeric_dropdown.tar.gz reference):
     - No >>...<<, no =====, no <p/>, no ||
     - First line: question text (if present)
     - multiple_choice:
@@ -71,11 +98,29 @@ def create_markdown_content(question_data: Dict[str, Any]) -> str:
       - Wrong choice marker is strictly "( )" with space (never "()")
     - multiple_select:
       - [x] and [ ]; never ! or @
-    - text_input / numerical:
-      - = {correct_answer}
+    - text_input:
+      - = {correct_answer} (or "null" when additional_answers is present)
+    - numerical:
+      - = {correct_answer} or = {correct_answer} +-{tolerance}
+    - dropdown:
+      - [[wrong1, (correct), wrong2]]
+    - explanation (optional):
+      - [explanation]\n...\n[explanation]
     """
     question_type = question_data.get("type", "multiple_choice")
     question_text = (question_data.get("question") or "").strip()
+    explanation = (question_data.get("explanation") or "").strip()
+
+    if question_type == "text_input":
+        additional_answers = question_data.get("additional_answers") or []
+        if additional_answers:
+            return "null"
+        answer = _get_single_answer_text(question_data)
+        markdown_content = f"{question_text}\n" if question_text else ""
+        markdown_content += f"= {answer}\n"
+        if explanation:
+            markdown_content += f"[explanation]\n{explanation}\n[explanation]\n"
+        return markdown_content
 
     markdown_content = f"{question_text}\n" if question_text else ""
 
@@ -106,8 +151,25 @@ def create_markdown_content(question_data: Dict[str, Any]) -> str:
             marker = "[x]" if i in correct_answers else "[ ]"
             markdown_content += f"{marker} {choice}\n"
 
-    elif question_type in ["text_input", "numerical"]:
-        markdown_content += f"= {question_data.get('correct_answer', '')}\n"
+    elif question_type == "numerical":
+        answer = _get_single_answer_text(question_data)
+        tolerance = str(question_data.get("tolerance") or "").strip()
+        if tolerance:
+            markdown_content += f"= {answer} +-{tolerance}\n"
+        else:
+            markdown_content += f"= {answer}\n"
+
+    elif question_type == "dropdown":
+        choices = question_data.get("choices", [])
+        correct_answers = question_data.get("correct_answers", [])
+        formatted = [
+            f"({c})" if i in correct_answers else str(c)
+            for i, c in enumerate(choices)
+        ]
+        markdown_content += f"[[{', '.join(formatted)}]]\n"
+
+    if explanation:
+        markdown_content += f"[explanation]\n{explanation}\n[explanation]\n"
 
     return markdown_content
 
@@ -145,6 +207,8 @@ def build_single_problem_xml(
     markdown_content = create_markdown_content(question_data)
     problem_elem.set("markdown", markdown_content)
 
+    explanation = (question_data.get("explanation") or "").strip()
+
     if question_type == "multiple_choice":
         mcr = etree.SubElement(problem_elem, "multiplechoiceresponse")
         if question_text:
@@ -168,6 +232,7 @@ def build_single_problem_xml(
                 choice_attrib["fixed"] = "true"
             c = etree.SubElement(cg, "choice", attrib=choice_attrib)
             c.text = choice
+        _append_solution_xml(mcr, explanation)
 
     elif question_type == "multiple_select":
         # Handle partial_credit: "halves" or "EDC"
@@ -192,13 +257,47 @@ def build_single_problem_xml(
             # Studio does not support fixed on checkbox choice - do not output fixed attribute
             c = etree.SubElement(cbg, "choice", attrib={"correct": correct})
             c.text = choice
+        _append_solution_xml(cr, explanation)
 
-    elif question_type in ["text_input", "numerical"]:
-        sr = etree.SubElement(problem_elem, "stringresponse", attrib={"answer": str(question_data.get('correct_answer', ''))})
+    elif question_type == "text_input":
+        answer = _get_single_answer_text(question_data)
+        resp_type = "cs" if question_data.get("case_sensitive") else "ci"
+        sr = etree.SubElement(problem_elem, "stringresponse", attrib={"answer": answer, "type": resp_type})
         if question_text:
             p = etree.SubElement(sr, "p")
             p.text = question_text
+        for extra in (question_data.get("additional_answers") or []):
+            extra_str = str(extra).strip()
+            if extra_str:
+                etree.SubElement(sr, "additional_answer", attrib={"answer": extra_str})
         etree.SubElement(sr, "textline", attrib={"size": "20"})
+        _append_solution_xml(sr, explanation)
+
+    elif question_type == "numerical":
+        answer = _get_single_answer_text(question_data)
+        nr = etree.SubElement(problem_elem, "numericalresponse", attrib={"answer": answer})
+        if question_text:
+            p = etree.SubElement(nr, "p")
+            p.text = question_text
+        tolerance = str(question_data.get("tolerance") or "").strip()
+        if tolerance:
+            etree.SubElement(nr, "responseparam", attrib={"type": "tolerance", "default": tolerance})
+        etree.SubElement(nr, "formulaequationinput")
+        _append_solution_xml(nr, explanation)
+
+    elif question_type == "dropdown":
+        opr = etree.SubElement(problem_elem, "optionresponse")
+        if question_text:
+            p = etree.SubElement(opr, "p")
+            p.text = question_text
+        choices = [str(c) for c in (question_data.get("choices") or [])]
+        correct_answers = question_data.get("correct_answers") or []
+        correct_idx = correct_answers[0] if correct_answers and 0 <= correct_answers[0] < len(choices) else 0
+        correct_val = choices[correct_idx] if choices else ""
+        escaped_items = [f"'{c.replace(chr(39), chr(92) + chr(39))}'" for c in choices]
+        options_str = "(" + ",".join(escaped_items) + ")"
+        etree.SubElement(opr, "optioninput", attrib={"options": options_str, "correct": correct_val})
+        _append_solution_xml(opr, explanation)
 
     return problem_elem
 

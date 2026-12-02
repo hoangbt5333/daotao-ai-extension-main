@@ -7,8 +7,10 @@ import tempfile
 import tarfile
 import shutil
 import xml.etree.ElementTree as ET
+from lxml import etree
 from typing import Dict, Any, List, Optional
 from app.services.export.base import Exporter
+from app.services.export.helpers import build_single_problem_xml, resolve_question_display_name
 from app.core.logging import get_logger
 
 
@@ -341,45 +343,10 @@ class ExamExporter(Exporter):
         return ET.tostring(vertical_elem, encoding='unicode')
     
     def _create_problem_xml_for_exam(self, question_data: Dict[str, Any]) -> str:
-        """Create problem XML file for exam"""
-        problem_elem = ET.Element("problem")
-        problem_elem.set("display_name", question_data.get("question", "Question")[:50] + "...")
-        
-        # Build HTML content based on question type
-        question_type = question_data.get("type", "multiple_choice")
-        html_content = f'<p>{question_data["question"]}</p>\n'
-        
-        if question_type == "multiple_choice":
-            html_content += '<multiplechoiceresponse>\n'
-            html_content += '    <choicegroup type="MultipleChoice" shuffle="true">\n'
-            for i, choice in enumerate(question_data.get('choices', [])):
-                if i in question_data.get('correct_answers', []):
-                    html_content += f'        <choice correct="true">{choice}</choice>\n'
-                else:
-                    html_content += f'        <choice correct="false">{choice}</choice>\n'
-            html_content += '    </choicegroup>\n'
-            html_content += '</multiplechoiceresponse>\n'
-        
-        elif question_type == "multiple_select":
-            html_content += '<choiceresponse>\n'
-            html_content += '    <checkboxgroup>\n'
-            for i, choice in enumerate(question_data.get('choices', [])):
-                if i in question_data.get('correct_answers', []):
-                    html_content += f'        <choice correct="true">{choice}</choice>\n'
-                else:
-                    html_content += f'        <choice correct="false">{choice}</choice>\n'
-            html_content += '    </checkboxgroup>\n'
-            html_content += '</choiceresponse>\n'
-        
-        elif question_type in ["text_input", "numerical"]:
-            html_content += '<stringresponse answer="' + str(question_data.get('correct_answer', '')) + '">\n'
-            html_content += '    <textline size="20"/>\n'
-            html_content += '</stringresponse>\n'
-        
-        # Set content
-        problem_elem.text = html_content
-        
-        return ET.tostring(problem_elem, encoding='unicode')
+        """Create problem XML file for exam using shared builder"""
+        display_name = resolve_question_display_name(question_data, 0, {})
+        elem = build_single_problem_xml(question_data, display_name=display_name)
+        return etree.tostring(elem, encoding='unicode', pretty_print=True)
     
     def _create_library_xml(self, problem_ids: List[str]) -> str:
         """Create library.xml file"""

@@ -368,6 +368,15 @@ async def process_questions(
             # Custom parser according to user format (if provided)
             if user_format == "multiple_select":
                 questions = parse_multiple_select_questions_from_text(questions_text, tags_list, parse_group_tags=True)
+            elif user_format == "text_input":
+                from app.services.export.question_parsers import parse_text_input_questions_from_text
+                questions = parse_text_input_questions_from_text(questions_text, tags_list, parse_group_tags=True)
+            elif user_format == "numerical":
+                from app.services.export.question_parsers import parse_numerical_questions_from_text
+                questions = parse_numerical_questions_from_text(questions_text, tags_list, parse_group_tags=True)
+            elif user_format == "dropdown":
+                from app.services.export.question_parsers import parse_dropdown_questions_from_text
+                questions = parse_dropdown_questions_from_text(questions_text, tags_list, parse_group_tags=True)
             else:
                 questions = parse_questions_from_text(questions_text, tags_list, parse_group_tags=True)
             
