@@ -50,8 +50,6 @@ async def root():
         "app_name": settings.app_name,
         "version": settings.version,
         "endpoints": {
-            "upload": "/api/v1/upload/",
-            "analyze": "/api/v1/analyze/",
             "export": "/api/v1/export/",
             "export-library": "/api/v1/export/library",
             "export-exam": "/api/v1/export/exam",
