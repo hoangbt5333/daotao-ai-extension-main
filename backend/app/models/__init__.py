@@ -10,5 +10,5 @@ __all__ = [
     "Course", "Chapter", "Subsection", "Unit", "ContentType",
     "Question", "QuestionType",
     # Schemas
-    "ExportRequest", "ExportResponse", "AnalysisRequest", "AnalysisResponse"
+    "ExportResponse", "AnalysisResponse"
 ] 
