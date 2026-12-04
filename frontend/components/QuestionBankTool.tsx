@@ -398,12 +398,14 @@ Câu hỏi có nhiều đáp án đúng?
 Điền từ còn thiếu (không phân biệt hoa thường)
 = abc
 
-Thủ đô của Việt Nam là gì?
-= Hà Nội
+Thủ đô của Việt Nam là gì? (phân biệt hoa thường)
+= Hà Nội [cs]
 or= Ha Noi`}
                 </pre>
                 • Dòng bắt đầu bằng <code>=</code> là đáp án đúng chính; thêm <code>or=</code> nếu muốn chấp nhận thêm đáp án phụ.<br/>
-                • Có thể thêm <code>[explanation] ... [explanation]</code> ở cuối câu hỏi để giải thích đáp án.
+                • Thêm <code>[cs]</code> ở cuối đáp án <code>=</code> (ví dụ <code>= Hà Nội [cs]</code>) để bật <strong>phân biệt chữ hoa / chữ thường</strong> (mặc định không phân biệt).<br/>
+                • Có thể thêm <code>[explanation] ... [explanation]</code> ở cuối câu hỏi để giải thích đáp án.<br/>
+                • <strong>Mẹo ở Bước 2:</strong> Sau khi phân tích, bạn có thể nhấn chỉnh sửa câu hỏi ở <strong>Bước 2</strong> để thêm/sửa <strong>giải thích đáp án</strong> hoặc bật/tắt <strong>phân biệt chữ hoa và chữ thường</strong>.
               </Alert>
             )}
             {parseMode === 'numerical' && (
@@ -420,7 +422,9 @@ Thời gian truyền 10MB qua 1Mbps là bao nhiêu giây?
 10MB = 80M bits, thời gian = 80s
 [explanation]`}
                 </pre>
-                • Dòng <code>= số</code> hoặc <code>= số +-sai_số</code> (ví dụ <code>+-1%</code> hoặc <code>+-0.01</code>).
+                • Dòng <code>= số</code> hoặc <code>= số +-sai_số</code> (ví dụ <code>+-1%</code> hoặc <code>+-0.01</code>).<br/>
+                • Có thể thêm <code>[explanation] ... [explanation]</code> ở cuối câu hỏi để giải thích đáp án.<br/>
+                • <strong>Mẹo ở Bước 2:</strong> Sau khi phân tích, bạn có thể nhấn chỉnh sửa câu hỏi ở <strong>Bước 2</strong> để thêm/sửa <strong>sai số cho phép</strong> và <strong>giải thích đáp án</strong>.
               </Alert>
             )}
             {parseMode === 'dropdown' && (
@@ -431,7 +435,9 @@ Thời gian truyền 10MB qua 1Mbps là bao nhiêu giây?
 Câu hỏi dạng dropdown:
 [[sai 1, (đúng), sai 2]]`}
                 </pre>
-                • Liệt kê các lựa chọn trong <code>[[...]]</code> phân cách bằng dấu phẩy; bọc đáp án đúng trong dấu ngoặc đơn <code>(...)</code>.
+                • Liệt kê các lựa chọn trong <code>[[...]]</code> phân cách bằng dấu phẩy; bọc đáp án đúng trong dấu ngoặc đơn <code>(...)</code>.<br/>
+                • Có thể thêm <code>[explanation] ... [explanation]</code> ở cuối câu hỏi để giải thích đáp án.<br/>
+                • <strong>Mẹo ở Bước 2:</strong> Sau khi phân tích, bạn có thể nhấn chỉnh sửa câu hỏi ở <strong>Bước 2</strong> để thêm/sửa <strong>giải thích đáp án</strong>.
               </Alert>
             )}
           </Collapse>
