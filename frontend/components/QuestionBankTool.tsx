@@ -454,6 +454,7 @@ Câu hỏi dạng dropdown:
             label="Nhập hoặc dán danh sách câu hỏi"
             multiline
             minRows={8}
+            size="small"
             fullWidth
             value={questionsText}
             onChange={e => setQuestionsText(e.target.value)}
@@ -636,9 +637,9 @@ Câu hỏi dạng dropdown:
           </List>
           {/* Dialog chỉnh sửa câu hỏi */}
           <Dialog open={editIndex !== null} onClose={handleEditCancel} maxWidth="sm" fullWidth>
-            <DialogTitle>Chỉnh sửa câu hỏi</DialogTitle>
+            <DialogTitle sx={{ pb: 1 }}>Chỉnh sửa câu hỏi</DialogTitle>
             <DialogContent>
-              <FormControl fullWidth sx={{ mb: 2 }}>
+              <FormControl fullWidth size="small" sx={{ mt: 1, mb: 1.5 }}>
                 <InputLabel id="type-label">Loại câu hỏi</InputLabel>
                 <Select
                   labelId="type-label"
@@ -673,22 +674,23 @@ Câu hỏi dạng dropdown:
               </FormControl>
               <TextField
                 fullWidth
+                size="small"
                 label="Tên câu hỏi (Display Name)"
                 value={editQuestion?.name || ''}
                 onChange={e => setEditQuestion(q => q ? { ...q, name: e.target.value } : q)}
                 placeholder="Ví dụ: Cau-01, BaiTap-01"
                 helperText="Tên hiển thị của câu hỏi trong Library / khóa học"
-                sx={{ mb: 2 }}
+                sx={{ mb: 1.5 }}
               />
               <TextField
                 fullWidth
+                size="small"
                 multiline
-                minRows={3}
-                maxRows={8}
+                minRows={1}
                 label="Nội dung câu hỏi"
                 value={editQuestion?.question || ''}
                 onChange={e => setEditQuestion(q => q ? { ...q, question: e.target.value } : q)}
-                sx={{ mb: 2 }}
+                sx={{ mb: 1.5 }}
               />
               {/* Đáp án: hiển thị cho multiple_choice, multiple_select, dropdown */}
               {(editQuestion?.type === 'multiple_choice' || editQuestion?.type === 'multiple_select' || editQuestion?.type === 'dropdown') && (
@@ -724,50 +726,57 @@ Câu hỏi dạng dropdown:
               )}
               {/* Đáp án cho text_input */}
               {editQuestion?.type === 'text_input' && (
-                <Box sx={{ mb: 2 }}>
-                  <TextField
-                    fullWidth
-                    label="Đáp án đúng"
-                    value={editQuestion.correct_answer || ''}
-                    onChange={e => setEditQuestion(q => q ? { ...q, correct_answer: e.target.value } : q)}
-                    sx={{ mb: 2 }}
-                  />
-                  <TextField
-                    fullWidth
-                    multiline
-                    minRows={2}
-                    label="Đáp án chấp nhận thêm (mỗi dòng 1 đáp án, tùy chọn)"
-                    value={(editQuestion.additional_answers || []).join('\n')}
-                    onChange={e => {
-                      const extras = e.target.value.split('\n').map(s => s.trim()).filter(Boolean);
-                      setEditQuestion(q => q ? { ...q, additional_answers: extras } : q);
-                    }}
-                    sx={{ mb: 1 }}
-                  />
+                <Box sx={{ mb: 1.5 }}>
                   <FormControlLabel
+                    sx={{ mb: 1 }}
                     control={
                       <Checkbox
+                        size="small"
                         checked={Boolean(editQuestion.case_sensitive)}
                         onChange={e => setEditQuestion(q => q ? { ...q, case_sensitive: e.target.checked } : q)}
                       />
                     }
                     label="Phân biệt chữ hoa và chữ thường (case sensitive)"
                   />
+                  <TextField
+                    fullWidth
+                    size="small"
+                    multiline
+                    minRows={1}
+                    label="Đáp án đúng"
+                    value={editQuestion.correct_answer || ''}
+                    onChange={e => setEditQuestion(q => q ? { ...q, correct_answer: e.target.value } : q)}
+                    sx={{ mb: 1.5 }}
+                  />
+                  <TextField
+                    fullWidth
+                    size="small"
+                    multiline
+                    minRows={1}
+                    label="Đáp án chấp nhận thêm (mỗi dòng 1 đáp án, tùy chọn)"
+                    value={(editQuestion.additional_answers || []).join('\n')}
+                    onChange={e => {
+                      const extras = e.target.value.split('\n').map(s => s.trim()).filter(Boolean);
+                      setEditQuestion(q => q ? { ...q, additional_answers: extras } : q);
+                    }}
+                  />
                 </Box>
               )}
               {/* Đáp án cho numerical */}
               {editQuestion?.type === 'numerical' && (
-                <Box sx={{ mb: 2 }}>
+                <Box sx={{ mb: 1.5 }}>
                   <TextField
                     fullWidth
+                    size="small"
                     label="Đáp án số"
                     value={editQuestion.correct_answer || ''}
                     onChange={e => setEditQuestion(q => q ? { ...q, correct_answer: e.target.value } : q)}
                     placeholder="Ví dụ: 80 hoặc 3.33"
-                    sx={{ mb: 2 }}
+                    sx={{ mb: 1.5 }}
                   />
                   <TextField
                     fullWidth
+                    size="small"
                     label="Sai số cho phép (tùy chọn)"
                     value={editQuestion.tolerance || ''}
                     onChange={e => setEditQuestion(q => q ? { ...q, tolerance: e.target.value } : q)}
@@ -777,17 +786,19 @@ Câu hỏi dạng dropdown:
               )}
               <TextField
                 fullWidth
+                size="small"
                 multiline
-                minRows={2}
+                minRows={1}
                 label="Giải thích đáp án (tùy chọn)"
                 value={editQuestion?.explanation || ''}
                 onChange={e => setEditQuestion(q => q ? { ...q, explanation: e.target.value } : q)}
-                sx={{ mb: 2 }}
+                sx={{ mb: 1.5 }}
               />
                              {/* Tags: nhập theo dấu phẩy */}
-               <Typography variant="subtitle2" sx={{ mt: 2, mb: 1 }}>Tags:</Typography>
+               <Typography variant="subtitle2" sx={{ mt: 1, mb: 0.5 }}>Tags:</Typography>
                <TextField
                  fullWidth
+                 size="small"
                  label="Tags (phân cách bằng dấu phẩy)"
                  value={editTagInput}
                  onChange={(e) => {
