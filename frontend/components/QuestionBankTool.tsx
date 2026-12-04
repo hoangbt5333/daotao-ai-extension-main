@@ -304,19 +304,36 @@ export default function QuestionBankTool() {
       {activeStep === 0 && (
         <Paper sx={{ p: 3 }}>
           <Typography variant="h6" mb={2}>Bước 1: Nhập câu hỏi</Typography>
-          <RadioGroup
-            row
-            value={parseMode}
-            onChange={e => setParseMode(e.target.value as ParseMode)}
-            sx={{ mb: 2 }}
+          <FormControl
+            sx={{
+              mb: 2,
+              width: { xs: '100%', sm: 'fit-content' },
+              minWidth: { sm: 320 },
+              maxWidth: '100%',
+            }}
           >
-            <FormControlLabel value="custom_single" control={<Radio />} label="Một đáp án (Multiple Choice)" />
-            <FormControlLabel value="multiple_select" control={<Radio />} label="Nhiều đáp án (Multiple Select)" />
-            <FormControlLabel value="text_input" control={<Radio />} label="Nhập text (Text Input)" />
-            <FormControlLabel value="numerical" control={<Radio />} label="Nhập số (Numerical)" />
-            <FormControlLabel value="dropdown" control={<Radio />} label="Danh sách thả xuống (Dropdown)" />
-            <FormControlLabel value="llm" control={<Radio />} label="Để AI tự nhận diện (LLM)" />
-          </RadioGroup>
+            <InputLabel id="parse-mode-label">Loại câu hỏi / Chế độ xử lý</InputLabel>
+            <Select
+              labelId="parse-mode-label"
+              value={parseMode}
+              label="Loại câu hỏi / Chế độ xử lý"
+              onChange={e => setParseMode(e.target.value as ParseMode)}
+              sx={{
+                '& .MuiSelect-select': {
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                },
+              }}
+            >
+              <MenuItem value="custom_single">Một đáp án (Multiple Choice)</MenuItem>
+              <MenuItem value="multiple_select">Nhiều đáp án (Multiple Select)</MenuItem>
+              <MenuItem value="text_input">Nhập text (Text Input)</MenuItem>
+              <MenuItem value="numerical">Nhập số (Numerical)</MenuItem>
+              <MenuItem value="dropdown">Danh sách thả xuống (Dropdown)</MenuItem>
+              <MenuItem value="llm">Để AI tự nhận diện (LLM)</MenuItem>
+            </Select>
+          </FormControl>
           {parseMode !== 'llm' && (
             <Box sx={{ mb: 2 }}>
               <Button
