@@ -74,6 +74,7 @@ export default function QuestionBankTool() {
   const [editImage, setEditImage] = useState<File | null>(null);
   const [editTags, setEditTags] = useState<string[]>([]);
   const [editTagInput, setEditTagInput] = useState<string>("");
+  const [showExitConfirm, setShowExitConfirm] = useState(false);
   // parseMode: 'llm' | 'custom_single' | 'multiple_select' | 'text_input' | 'numerical' | 'dropdown'
   type ParseMode = 'llm' | 'custom_single' | 'multiple_select' | 'text_input' | 'numerical' | 'dropdown';
   const [parseMode, setParseMode] = useState<ParseMode>('custom_single');
@@ -93,11 +94,7 @@ export default function QuestionBankTool() {
     setTagsInput("");
     setTagsExplanation("");
     setLibraryName("Question Bank");
-    setEditIndex(null);
-    setEditQuestion(null);
-    setEditImage(null);
-    setEditTags([]);
-    setEditTagInput("");
+    closeEditDialog();
     setPartialCreditMethod('none');
     setActiveStep(0);
   };
@@ -222,9 +219,49 @@ export default function QuestionBankTool() {
     setLoading(false);
   };
 
+  const closeEditDialog = () => {
+    setShowExitConfirm(false);
+    setEditIndex(null);
+    setEditQuestion(null);
+    setEditImage(null);
+    setEditTags([]);
+    setEditTagInput("");
+  };
+
+  const hasUnsavedEditChanges = (): boolean => {
+    if (editIndex === null || !editQuestion) return false;
+    if (editImage !== null) return true;
+
+    const original = processedQuestions[editIndex];
+    if (!original) return false;
+
+    const originalTagInput = (original.tags || []).join(", ");
+    if (editTagInput !== originalTagInput) return true;
+
+    return (
+      (editQuestion.type || 'multiple_choice') !== (original.type || 'multiple_choice') ||
+      (editQuestion.name || '') !== (original.name || '') ||
+      (editQuestion.question || '') !== (original.question || '') ||
+      (editQuestion.explanation || '') !== (original.explanation || '') ||
+      (editQuestion.correct_answer || '') !== (original.correct_answer || '') ||
+      (editQuestion.tolerance || '') !== (original.tolerance || '') ||
+      Boolean(editQuestion.case_sensitive) !== Boolean(original.case_sensitive) ||
+      JSON.stringify(editQuestion.choices || []) !== JSON.stringify(original.choices || []) ||
+      JSON.stringify(editQuestion.correct_answers || []) !== JSON.stringify(original.correct_answers || []) ||
+      JSON.stringify(editQuestion.additional_answers || []) !== JSON.stringify(original.additional_answers || [])
+    );
+  };
+
   const handleEdit = (q: Question, idx: number) => {
+    setShowExitConfirm(false);
     setEditIndex(idx);
-    setEditQuestion({ ...q });
+    setEditQuestion({
+      ...q,
+      choices: q.choices ? [...q.choices] : [],
+      correct_answers: q.correct_answers ? [...q.correct_answers] : [],
+      additional_answers: q.additional_answers ? [...q.additional_answers] : [],
+      tags: q.tags ? [...q.tags] : [],
+    });
     setEditTags(q.tags || []);
     setEditTagInput((q.tags || []).join(", "));
     setEditImage(null);
@@ -273,18 +310,14 @@ export default function QuestionBankTool() {
     };
     setProcessedQuestions(updated);
     setTotalQuestions(updated.length);
-    setEditIndex(null);
-    setEditQuestion(null);
-    setEditImage(null);
-    setEditTags([]);
-    setEditTagInput("");
+    closeEditDialog();
   };
   const handleEditCancel = () => {
-    setEditIndex(null);
-    setEditQuestion(null);
-    setEditImage(null);
-    setEditTags([]);
-    setEditTagInput("");
+    if (hasUnsavedEditChanges()) {
+      setShowExitConfirm(true);
+      return;
+    }
+    closeEditDialog();
   };
 
 
@@ -859,6 +892,27 @@ Câu hỏi dạng dropdown:
             <DialogActions>
               <Button onClick={handleEditCancel}>Hủy</Button>
               <Button onClick={handleEditSave} variant="contained">Lưu</Button>
+            </DialogActions>
+          </Dialog>
+
+          {/* Dialog xác nhận thoát khi có thay đổi chưa lưu */}
+          <Dialog
+            open={showExitConfirm}
+            onClose={() => setShowExitConfirm(false)}
+            maxWidth="xs"
+            fullWidth
+          >
+            <DialogTitle>Xác nhận thoát</DialogTitle>
+            <DialogContent>
+              <Typography variant="body2">
+                Bạn có thay đổi chưa được lưu. Bạn có chắc chắn muốn thoát khỏi form chỉnh sửa không?
+              </Typography>
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={() => setShowExitConfirm(false)}>Ở lại</Button>
+              <Button onClick={closeEditDialog} color="error" variant="contained">
+                Thoát
+              </Button>
             </DialogActions>
           </Dialog>
 
