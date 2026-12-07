@@ -1,0 +1,127 @@
+3.15. Chuẩn bị đề kiểm tra/thi
+3.15.1. Tổ chức đề thi trong môn học
+Một đề thi được tổ chức bằng một subsection (giao diện tiếng Việt gọi là mục nhỏ). Các đơn vị kiến thức trong mục nhỏ này được hiểu là các thành phần của cùng một đề thi (một đề thi có tối thiểu 1 phần). Tùy thuộc vào vai trò của đề thi trong môn học (kiểm tra hết chương, thi giữa kỳ, thi cuối kỳ, v.v..) mà đề thi được đưa vào vị trí tương ứng trong outline môn học. Ví dụ bên dưới tổ chức đề thi cuối kỳ ở vị trị cuối cùng trong outline môn học:
+
+
+Trong mỗi phần của bài thi có chứa nhiều câu hỏi (bằng cách thêm nhiều “problem” vào “unit”). Điểm của bài thi được tính là tổng điểm của tất cả các câu hỏi trong tất cả các phần của đề thi.
+
+
+Các câu hỏi trong từng phần của đề thi có thể được soạn trực tiếp trong đề thi, có thể được soạn gộp (nhiều câu hỏi cùng nhau) hoặc được nhặt từ thư viện đề thi (Library - Question bank).
+
+Khi học viên làm bài thi, mỗi câu hỏi trắc nghiệm yêu cầu học viên phải lựa chọn phương án đúng và bấm “Gửi” (lưu ý học viên chọn đáp án xong không được quên bấm “Gửi” vì như vậy coi như câu hỏi đó học viên chưa trả lời). Nếu có nhiều câu hỏi được soạn gộp thì người học chỉ phải bấm “Gửi” 1 lần cho tất cả các câu hỏi gộp này.
+
+
+3.15.2. Ẩn đề thi đối với học viên và tự động hiển thị theo thời gian
+Một mục lớn trong outline môn học có thể được thiết lập thuộc tính ẩn đối với học viên. Khi đó, người học sẽ không nhìn thấy tất cả các mục con và các Unit trong các mục con này. Để thực hiện, chọn nút setting cho mục lớn và thiết lập “Ẩn với học viên” trong mục “HIỂN THỊ”:
+
+
+
+
+Có thể thiết lập trạng thái “Ẩn với học viên” cho riêng rẽ từng phần của đề thi (unit). Phương pháp thực hiện cũng tương tự như đối với thiết lập cho mục lớn. Trong ví dụ bên dưới, mục lớn “Thi cuối kỳ 2022-1” được hiển thị cho học viên cùng với mục nhỏ của nó là “2023.03.03 (kíp 1)”. Trong mục nhỏ này có 2 đề thi, trong đó “Đề số 1” được hiển thị cho học viên và “Đề dự phòng” không hiển thị cho học viên.
+
+
+
+
+Các đề thi (tương ứng với mục nhỏ nằm trong mục lớn), có thể thiết lập tự động ngày giờ sẽ được hiển thị cho người thi và ngày giờ đề thi sẽ đóng lại (gọi là thời gian hết hạn của đề thi và người thi không truy nhập được đến đề thi nữa). Lưu ý giờ được thiết lập cho toàn bộ người dùng trong hệ thống nên MOOC sử dụng giờ chuẩn UTC (bằng giờ Việt Nam trừ đi 7). Khi đó, việc hiển thị tự động theo ngày giờ này sẽ được áp dụng cho tất cả các phần của đề thi (unit / đơn vị kiến thức).
+
+Thiết lập thời gian trong Studio là theo giờ chuẩn UTC vì lý do người học có thể truy nhập hệ thống từ các vị trí múi giờ khác nhau. Khi vào hệ thống trong LMS, các thời gian thiết lập sẽ được hiển thị và áp dụng với người học theo múi giờ của người học (thiết lập trong mục “Tài khoản” của người học). Nếu người học không thiết lập múi giờ thì múi giờ của browser sẽ được sử dụng để hiển thị cho người học.
+
+
+
+
+
+3.15.3. Lựa chọn option ẩn/hiện thành phần & đáp án trong đề thi 
+Một số thiết lập đã được đặt cho từng câu hỏi, nhưng cũng có thể được thiết lập chung cho cả đề thi (thiết lập cho cả đề thi có mức ưu tiên cao hơn, và sẽ được “ghi đè” lên thiết lập của từng câu hỏi trong đề thi). Chọn mục setting của đề thi, chuyển sang tab “HIỂN THỊ”, các mục có thể thiết lập gồm 2 phần chính “Hiển thị phần con” và “Hiển thị kết quả đánh giá”.
+
+Hiển thị phần con: thiết lập các thành phần của đề thi (unit) sẽ được hiển thị như thế nào (hiện tất cả, ẩn tất cả, và tự động ẩn sau thời gian đề thi hết hạn cho phép làm bài).
+Hiển thị kết quả: thiết lập cách thức hiển thị kết quả đánh giá câu hỏi trong đề thi khi người học trả lời (hiển thị kết quả ngay khi người học trả lời, không hiển thị kết quả cho người học, hiển thị kết quả khi bài thi hết hiệu lực - tức là người học sẽ xem được đáp án khi bài thi đã hết hạn)
+
+
+
+3.15.4. Thiết lập thời gian làm bài 
+Bài thi hoặc kiểm tra mặc định là không hạn chế thời gian làm bài. Khi chuyển sang chế độ giới hạn thời gian (timed exam), giáo viên đặt khoảng thời gian làm bài cho đề thi. Thời gian được tính từ khi học viên bắt đầu làm bài, và tự động kết thúc khi hết giờ. Trong quá trình làm bài, thời gian còn lại của bài thi được hiển thị trên màn hình của học viên. Để chuyển đề thi sang dạng có hạn chế thời gian làm bài, cần thực hiện các bước sau.
+
+Vào Studio, Setting / Advance, tìm đến mục “Enable Timed Exams” (Bật kỳ thi giới hạn thời gian) và đặt giá trị bằng true:
+
+
+
+Sau khi option này được bật, trong tab quản lý của giáo viên xuất hiện chức năng quản lý các bài thi hạn chế thời gian. Giáo viên có thể giám sát tình trạng làm bài của từng người học, và cho phép người học làm bài lại nếu cần thiết.
+
+
+
+Để thiết lập thời gian cho bài thi, chọn subsection chứa bài thi và mở các thông số setting, chọn tab “Nâng cao” và đưa vào các thông số thời gian của bài thi:
+
+
+
+Khác với bài kiểm tra thông thường, khi người học vào làm bài sẽ nhận được thông báo đã sẵn sàng làm bài chưa và cần bấm nút để bắt đầu tính giờ:
+
+
+Sau khi bấm nút bắt đầu làm bài, các câu hỏi trong đề thi được hiển thị cho người học và việc chọn đáp án đúng & bấm gửi cũng được người thi thực hiện như bài thi thông thường. Điểm khác ở đây là đề thi hạn chế thời gian sẽ luôn hiển thị thời gian còn lại của người thi. Nếu muốn kết thúc thi sớm, người thi có thể bấm nut “Kết thúc bài thi của tôi”. Hệ thống sẽ hỏi câu hỏi xác nhận nộp bài và nếu bạn đồng ký, click button nộp bài để kết thúc thi.
+
+
+Trường hợp hết thời gian làm bài mà người học chưa bấm nút nộp bài, hệ thống tự động kết thúc bài thi với thông báo như bên dưới. Các câu hỏi người học đã trả lời và bấm nút “Gửi” sẽ được chấm điểm, các câu chưa làm được tính là 0 điểm.
+
+3.15.5. Sử dụng bảng chỉ mục các câu hỏi hỗ trợ thi (quiz navigation)
+Quiz navigation là bảng chỉ mục được tự động tạo ra ứng với các câu hỏi giáo viên đưa vào đề thi. Chỉ mục mỗi câu hỏi được tự động chuyển trạng thái (màu sắc) khi học viên gửi phương án trả lời cho câu hỏi tương ứng. Căn cứ vào phản hồi từ server, quiz navigation hiển thị trạng thái kết quả thành công hay thất bại. Ngoài ra quiz navigation hỗ trợ kiểm soát kết nối mạng, thông báo cho học viên tình trạng mất kết nối mạng nếu xảy ra. 
+
+Học viên cũng có thể click vào chỉ mục câu hỏi trên quiz navigation để nhảy ngay đến câu hỏi. Hỗ trợ quiz navigation rất hữu ích cho những bài thi dài, nhiều câu hỏi hoặc nhiều phần, khi học viên chọn trả lời một số câu hỏi và để một số câu hỏi cân nhắc trả lời sau.
+
+
+
+Để đưa quiz navigation vào bài thi, giáo viên thực hiện các bước sau:
+
+Kiểm tra mục “Advanced Module List” của môn học đã được khai báo sử dụng module nâng cao “quiz_navigation” hay chưa. Nếu chưa thì thêm vào. Xem hướng dẫn phần 2.5.1. Khai báo sử dụng các chức năng nâng cao
+Mở Unit đề thi trong Studio (nếu đề thi có nhiều Unit thì mở Unit đầu tiên), chọn “Add New Component”, mục Advanced và đưa Quiz Navigation vào đầu Unit
+
+
+
+Đề thi sẽ có dạng như sau. Lưu ý không thay đổi các thông số gì của cấu phần Quiz navigation vừa thêm vào. Preview đề thi hoặc publish đề thi và xem với vai trò học viên để chắc chắn Quiz navigation đã được thiết lập thành công cho đề thi.
+
+
+
+3.15.6. Sử dụng thống kê sơ bộ kết quả bài thi
+Thống kê sơ bộ kết quả bài thi được hiển thị sau khi người học đã hoàn thành một bài thi. Thông báo này cung cấp các số liệu thống kê sơ bộ của bài làm, và thường được người học chụp lại như một minh chứng cho bài làm của mình. Các số liệu thống kê sơ bộ này có thể giúp xử lý phúc tra bài thi sau này, và nó cũng giúp giảm thiểu các khiếu nại sau kỳ thi.
+
+
+
+Để tạo thông báo kết quả sơ bộ bài thi, giáo viên thực hiện các bước sau:
+
+Vào Studio môn học, chọn “Settings / Advanced Settings”. Di chuyển đến mục “Enable Subsection Prerequisites” và thiết lập giá trị true. Việc bật tùy chọn này cho phép thiết lập một subsection trong môn học sẽ tự động chuyển sang chế độ “cho phép truy nhập” tùy theo trạng thái hoàn thành của một subsection khác. Áp dụng chứng năng này, subsection thống kê sơ bộ bài thi sẽ có thể được truy nhập khi học viên hoàn thành bài thi mà không thể truy nhập trong khi học viên làm bài.
+
+
+
+
+Di chuyển đến mục subsection tương ứng với bài thi, chọn thiết lập cấu hình nâng cao cho subsection này và đặt nó là subsection sẽ được sử dụng làm điều kiện để cho phép học viên truy nhập đến subsection khác:
+
+
+
+
+Mở sang phần thiết lập “VISIBILITY”. Vì là đề thi nên cần ẩn đi kết quả khi học viên đang trả lời câu hỏi cũng như nên ẩn toàn bộ đề khi khi thời gian thi kết thúc:
+
+
+
+Tạo subsection ngay sau subsection bài thi, đặt tên là “Thống kê bài làm” và thiết lập chế độ cho phép truy nhập vào subsection này là phụ thuộc vào subsection bên trên (chính là bài thi):
+
+
+
+
+Phần VISIBILITY của “Thống kê bài làm” thiết lập hiển thị đầy đủ:
+
+
+Lưu ý là mục “Thống kê bài làm” sẽ được tự động chuyển sang chế độ cho phép truy nhập khi học viên hoàn thành bài thi mà không quan tâm đến kết quả bài thi. Vì vậy, điều kiện để học viên có thể xem được mục “Thống kê bài làm” sẽ là 100% “completion” và 0% “minimum score”.
+Cuối cùng, tạo Unit có tên “Kết quả” bên trong mục “Thống kê bài làm”, vào trong unit đó và “Add New Component / Advanced”, chọn module “Result of exam”. Lưu ý cần khai báo module nâng cao “exam_result” (xem mục 2.5.1. Khai báo sử dụng các chức năng nâng cao)
+
+
+
+
+Publish bài thi cùng với mục “Thống kê bài làm”. Khi học viên hoàn thành bài thi, mục thống kế bài làm sẽ cho phép học viên truy nhập vào và nó sẽ hiển thị các thống kê sơ bộ về kết quả bài làm của học viên. 
+Điều kiện hoàn thành 100% bài thi được hệ thống qui định khác nhau theo 2 trường hợp. Đối với bài thi không tính giờ, bài thi được tính là hoàn thành 100% khi học viên trả lời hết các câu hỏi trong đề thi (bất kể trả lời sai hoặc đúng). Nếu đề thi là loại có tính thời gian, bài thi được tính là hoàn thành 100% khi học viên kết thúc bài làm (có thể chưa trả lời hết các câu hỏi trong đề thi).
+
+3.15.7. Kiểm soát truy nhập bài thi theo địa chỉ IP của học viên
+Mặc định, môn học khi được tạo ra có thể được truy nhập từ bất kỳ máy tính nào của học viên. Khi đưa vào các bài thi, có thể nhiều yếu tố bảo mật phải được quan tâm và học viên vào bài thì có thể phải được kiểm soát. Chức năng chặn người thi theo địa chỉ IP của máy học viên hỗ trợ điều này. Vào Studio môn học, chọn “Setting / Advanced Settings” và tìm đến mục “Whitelist IP addresses”. Đây là danh sách các địa chỉ IP được phép truy nhập vào môn học. Danh sách này để trống có nghĩa là học viên có thể truy nhập từ bất cứ địa chỉ IP nào.
+
+
+
+Để giới hạn học viên chỉ được phép vào môn thi từ một địa chỉ IP nào đó, hoặc một số địa chỉ IP nào đó, hoặc một dải địa chỉ IP nào đó, hãy đưa các địa chỉ này vào mục “Whitelist IP addresses”.
+
+Để khóa hoàn toàn khóa học, cấm người học truy nhập, cần thiết lập nội dung [“0.0.0.0”] cho mục Whitelist IP. Tình huống này thường được áp dụng cho các couse thi sau khi kết thúc.

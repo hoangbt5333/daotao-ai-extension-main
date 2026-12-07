@@ -1,0 +1,16 @@
+THời gian thi: 08:00 1/1/2026 - 11:30 7/12/2026
+Midterm Exam
+Hiển thị phần con: ẩn nội dung sau ngày đáo hạn
+Hiển thị kết quả đánh giá: Không bao giờ hiển thị kết quả đánh giá
+
+Timed Exam: 01:30
+Khóa phiên làm việc với bài thi này: 5 phút - Bắt đầu khóa, kể từ khi người học bắt đầu làm bài
+
+
+Manual Select Question Block: có xáo trộn, ẩn tên câu hỏi
+(Maximum Attempts, Problem Weight): câu 1 (6, 4), câu 2 (5, 3)
+
+Unit2: ngẫu nhiên tag Kiểm thử chung 1 và test, mỗi tag 1 câu
+Unit3: ngẫu nhiên 3 câu (không set tag)
+
+Ẩn với học viên: unit Test của Đề thi chính thức và Chapter Test
