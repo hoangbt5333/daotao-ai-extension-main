@@ -137,6 +137,7 @@ export default function ExamGeneratorTool() {
 
   const [enableQuizNav, setEnableQuizNav] = useState(true);
   const [enableExamResult, setEnableExamResult] = useState(false);
+  const [publishOnImport, setPublishOnImport] = useState(false);
 
   const [units, setUnits] = useState<ExamUnit[]>([
     {
@@ -360,6 +361,7 @@ export default function ExamGeneratorTool() {
         locked_delay_time: isLockedSession ? lockedDelayTime : 0,
         enable_quiz_navigation: enableQuizNav,
         enable_exam_result: enableExamResult,
+        publish_on_import: publishOnImport,
         units: units.map((u) => ({
           title: u.title.trim(),
           visible_to_staff_only: u.visible_to_staff_only,
@@ -628,6 +630,18 @@ export default function ExamGeneratorTool() {
                   label="Tạo trang kết quả sơ bộ (Thống kê bài làm - exam_result)"
                 />
               </Stack>
+
+              <Box>
+                <FormControlLabel
+                  control={<Switch checked={publishOnImport} onChange={(e) => setPublishOnImport(e.target.checked)} />}
+                  label="Tự động Publish ngay khi import vào Studio (tắt = Lưu nháp Draft)"
+                />
+                {!publishOnImport && (
+                  <Typography variant="caption" color="text.secondary" display="block" sx={{ pl: 4 }}>
+                    Ở chế độ Lưu nháp (Draft), nên nhập đúng Org / Mã môn / Đợt của khóa học đích trên Studio để các Unit gắn đúng vào đề thi.
+                  </Typography>
+                )}
+              </Box>
             </Stack>
           </Paper>
 
@@ -1035,6 +1049,7 @@ export default function ExamGeneratorTool() {
             <Typography><strong>Thời gian làm bài:</strong> {isTimeLimited ? `${timeLimitMinutes} phút` : "Không giới hạn"}</Typography>
             <Typography><strong>Mở / Đóng (GMT+7):</strong> {startVn || "Chưa đặt"} → {dueVn || "Chưa đặt"}</Typography>
             <Typography><strong>Quiz Navigation:</strong> {enableQuizNav ? "Có" : "Không"} | <strong>Trang kết quả sơ bộ:</strong> {enableExamResult ? "Có" : "Không"}</Typography>
+            <Typography><strong>Trạng thái khi import:</strong> {publishOnImport ? "Tự động Publish luôn" : "Lưu nháp (Chưa Publish / Draft)"}</Typography>
             <Typography><strong>Số phần (Units):</strong> {units.length}</Typography>
           </Stack>
 

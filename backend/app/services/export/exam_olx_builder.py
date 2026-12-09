@@ -136,7 +136,7 @@ def _build_sequential_element(
 
 
 def _build_manual_select_block(
-    course_dir: str,
+    content_dir: str,
     block_cfg: Dict[str, Any],
     library: ParsedLibrary,
     q_by_id: Dict[str, ParsedLibraryQuestion],
@@ -169,7 +169,7 @@ def _build_manual_select_block(
             max_attempts=item.get("max_attempts"),
             weight=item.get("weight"),
         )
-        prob_path = os.path.join(course_dir, "problem", f"{hex20}.xml")
+        prob_path = os.path.join(content_dir, "problem", f"{hex20}.xml")
         os.makedirs(os.path.dirname(prob_path), exist_ok=True)
         with open(prob_path, "wb") as f:
             f.write(prob_bytes)
@@ -195,12 +195,12 @@ def _build_manual_select_block(
         p_ref = etree.SubElement(elem, "problem")
         p_ref.set("url_name", hex20)
 
-    _write_xml(os.path.join(course_dir, "manual_select_question", f"{block_uuid}.xml"), elem)
+    _write_xml(os.path.join(content_dir, "manual_select_question", f"{block_uuid}.xml"), elem)
     return block_uuid
 
 
 def _build_random_xblock_v2(
-    course_dir: str,
+    content_dir: str,
     block_cfg: Dict[str, Any],
     library: ParsedLibrary,
     used_hex20: Set[str],
@@ -252,7 +252,7 @@ def _build_random_xblock_v2(
             hide_display_name=True,
             markdown_mode="remove",
         )
-        prob_path = os.path.join(course_dir, "problem", f"{hex20}.xml")
+        prob_path = os.path.join(content_dir, "problem", f"{hex20}.xml")
         os.makedirs(os.path.dirname(prob_path), exist_ok=True)
         with open(prob_path, "wb") as f:
             f.write(prob_bytes)
@@ -282,7 +282,7 @@ def _build_random_xblock_v2(
         p_ref = etree.SubElement(elem, "problem")
         p_ref.set("url_name", hex20)
 
-    _write_xml(os.path.join(course_dir, "random_xblock_v2", f"{block_uuid}.xml"), elem)
+    _write_xml(os.path.join(content_dir, "random_xblock_v2", f"{block_uuid}.xml"), elem)
     return block_uuid
 
 
@@ -315,8 +315,17 @@ def build_exam_olx(
     if not units:
         raise ValueError("Đề thi phải có ít nhất 1 phần (Unit).")
 
+    publish_on_import = bool(exam_config.get("publish_on_import", False))
+    content_dir = course_dir if publish_on_import else os.path.join(course_dir, "drafts")
+    org = (exam_config.get("org") or "SoDiTEC").strip()
+    course_code = (exam_config.get("course") or "EXAM01").strip()
+    run = (exam_config.get("run") or "2026").strip()
+
     enable_quiz_nav = bool(exam_config.get("enable_quiz_navigation", True))
     enable_exam_result = bool(exam_config.get("enable_exam_result", False))
+
+    exam_seq_uuid = _gen_uuid32()
+    exam_seq_parent_url = f"block-v1:{org}+{course_code}+{run}+type@sequential+block@{exam_seq_uuid}"
 
     vertical_ids: List[str] = []
     for unit_idx, unit in enumerate(units):
@@ -325,6 +334,9 @@ def build_exam_olx(
 
         vert_elem = etree.Element("vertical")
         vert_elem.set("display_name", unit.get("title") or f"Phần {unit_idx + 1}")
+        if not publish_on_import:
+            vert_elem.set("parent_url", exam_seq_parent_url)
+            vert_elem.set("index_in_children_list", str(unit_idx))
         if unit.get("visible_to_staff_only"):
             vert_elem.set("visible_to_staff_only", "true")
 
@@ -339,28 +351,27 @@ def build_exam_olx(
             if btype == "manual_select_question":
                 used_modules.add("manual_select_question")
                 b_uuid = _build_manual_select_block(
-                    course_dir, block, library, q_by_id, used_hex20, library_version
+                    content_dir, block, library, q_by_id, used_hex20, library_version
                 )
                 ref = etree.SubElement(vert_elem, "manual_select_question")
                 ref.set("url_name", b_uuid)
             elif btype == "random_xblock_v2":
                 used_modules.add("random_xblock_v2")
                 b_uuid = _build_random_xblock_v2(
-                    course_dir, block, library, used_hex20, library_version
+                    content_dir, block, library, used_hex20, library_version
                 )
                 ref = etree.SubElement(vert_elem, "random_xblock_v2")
                 ref.set("url_name", b_uuid)
             else:
                 raise ValueError(f"Loại block không được hỗ trợ: {btype}")
 
-        _write_xml(os.path.join(course_dir, "vertical", f"{vert_uuid}.xml"), vert_elem)
+        _write_xml(os.path.join(content_dir, "vertical", f"{vert_uuid}.xml"), vert_elem)
 
     start_utc = vn_to_utc_iso(exam_config["start"]) if exam_config.get("start") else None
     due_utc = vn_to_utc_iso(exam_config["due"]) if exam_config.get("due") else None
     is_timed = bool(exam_config.get("is_time_limited", True))
     is_locked = bool(exam_config.get("is_locked_session", False))
 
-    exam_seq_uuid = _gen_uuid32()
     exam_seq_elem = _build_sequential_element(
         display_name=exam_config.get("exam_name") or "Đề thi chính thức",
         graded=bool(exam_config.get("graded", True)),
@@ -373,7 +384,7 @@ def build_exam_olx(
         time_limit_minutes=int(exam_config.get("default_time_limit_minutes") or 0),
         is_locked_session=is_locked,
         locked_delay_time=int(exam_config.get("locked_delay_time") or 0),
-        vertical_ids=vertical_ids,
+        vertical_ids=vertical_ids if publish_on_import else None,
     )
     _write_xml(os.path.join(course_dir, "sequential", f"{exam_seq_uuid}.xml"), exam_seq_elem)
 
@@ -381,19 +392,25 @@ def build_exam_olx(
 
     if enable_exam_result:
         used_modules.add("exam_result")
+        res_seq_uuid = _gen_uuid32()
         res_vert_uuid = _gen_uuid32()
         res_vert_elem = etree.Element("vertical")
         res_vert_elem.set("display_name", "Kết quả")
+        if not publish_on_import:
+            res_vert_elem.set(
+                "parent_url",
+                f"block-v1:{org}+{course_code}+{run}+type@sequential+block@{res_seq_uuid}",
+            )
+            res_vert_elem.set("index_in_children_list", "0")
         er = etree.SubElement(res_vert_elem, "exam_result")
         er.set("url_name", _gen_uuid32())
         er.set("xblock-family", "xblock.v1")
-        _write_xml(os.path.join(course_dir, "vertical", f"{res_vert_uuid}.xml"), res_vert_elem)
+        _write_xml(os.path.join(content_dir, "vertical", f"{res_vert_uuid}.xml"), res_vert_elem)
 
-        res_seq_uuid = _gen_uuid32()
         res_seq_elem = _build_sequential_element(
             display_name="Thống kê bài làm",
             graded=False,
-            vertical_ids=[res_vert_uuid],
+            vertical_ids=[res_vert_uuid] if publish_on_import else None,
         )
         _write_xml(os.path.join(course_dir, "sequential", f"{res_seq_uuid}.xml"), res_seq_elem)
         sequential_ids.append(res_seq_uuid)

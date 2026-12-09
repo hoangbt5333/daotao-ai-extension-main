@@ -72,6 +72,7 @@ class ExamExportRequest(BaseModel):
     locked_delay_time: int = 0
     enable_quiz_navigation: bool = True
     enable_exam_result: bool = False
+    publish_on_import: bool = False
     units: List[ExamUnitSchema] = Field(..., min_length=1)
 
 

@@ -89,6 +89,7 @@ def test_exam_exporter_full_olx_integrity(tmp_path):
         "locked_delay_time": 5,
         "enable_quiz_navigation": True,
         "enable_exam_result": True,
+        "publish_on_import": True,
         "units": [
             {
                 "title": "Unit1",
@@ -218,6 +219,86 @@ def test_exam_exporter_full_olx_integrity(tmp_path):
         res_vert_id = res_seq.find("vertical").get("url_name")
         res_vert = etree.fromstring(tf.extractfile(f"course/vertical/{res_vert_id}.xml").read())
         assert res_vert.find("exam_result") is not None
+
+
+def test_exam_exporter_draft_mode(tmp_path):
+    """Default publish_on_import=False must export units/blocks/problems under course/drafts/."""
+    parsed = parse_library_tarball(LIB_TAR.read_bytes(), filename="library_kiem_tra.tar.gz")
+    test_qs = filter_questions_and(parsed.questions, ["test"])
+
+    exam_config = {
+        "exam_name": "Đề thi Draft",
+        "chapter_name": "Thi thử",
+        "org": "SoDiTEC",
+        "course": "Test01",
+        "run": "2025",
+        "enable_quiz_navigation": True,
+        "enable_exam_result": True,
+        "units": [
+            {
+                "title": "Unit 1",
+                "blocks": [
+                    {
+                        "type": "manual_select_question",
+                        "questions": [{"block_id": test_qs[0].block_id}],
+                    }
+                ],
+            },
+            {
+                "title": "Unit 2",
+                "blocks": [
+                    {
+                        "type": "random_xblock_v2",
+                        "rules": [{"tags": ["test"], "count": 2}],
+                    }
+                ],
+            },
+        ],
+    }
+
+    out_tar = tmp_path / "exam_draft.tar.gz"
+    exporter = ExamExporter()
+    assert exporter.export({"exam_config": exam_config, "library": parsed}, str(out_tar))
+
+    with tarfile.open(out_tar, "r:gz") as tf:
+        names = set(tf.getnames())
+        # Nothing in published vertical/problem/manual_select_question/random_xblock_v2
+        assert not any(n.startswith("course/vertical/") for n in names)
+        assert not any(n.startswith("course/problem/") for n in names)
+        assert not any(n.startswith("course/manual_select_question/") for n in names)
+        assert not any(n.startswith("course/random_xblock_v2/") for n in names)
+
+        course_2025 = etree.fromstring(tf.extractfile("course/course/2025.xml").read())
+        chap_id = course_2025.find("chapter").get("url_name")
+        chap_xml = etree.fromstring(tf.extractfile(f"course/chapter/{chap_id}.xml").read())
+        seq_ids = [s.get("url_name") for s in chap_xml.findall("sequential")]
+        assert len(seq_ids) == 2
+
+        # Sequentials must have NO <vertical> children in draft mode
+        exam_seq = etree.fromstring(tf.extractfile(f"course/sequential/{seq_ids[0]}.xml").read())
+        assert exam_seq.findall("vertical") == []
+
+        draft_verts = sorted(n for n in names if n.startswith("course/drafts/vertical/") and n.endswith(".xml"))
+        assert len(draft_verts) == 3  # Unit 1, Unit 2, Kết quả
+
+        by_title = {}
+        for dv in draft_verts:
+            v_elem = etree.fromstring(tf.extractfile(dv).read())
+            by_title[v_elem.get("display_name")] = v_elem
+
+        assert by_title["Unit 1"].get("parent_url") == f"block-v1:SoDiTEC+Test01+2025+type@sequential+block@{seq_ids[0]}"
+        assert by_title["Unit 1"].get("index_in_children_list") == "0"
+        assert by_title["Unit 1"][0].tag == "quiz_navigation"
+
+        assert by_title["Unit 2"].get("parent_url") == f"block-v1:SoDiTEC+Test01+2025+type@sequential+block@{seq_ids[0]}"
+        assert by_title["Unit 2"].get("index_in_children_list") == "1"
+
+        assert by_title["Kết quả"].get("parent_url") == f"block-v1:SoDiTEC+Test01+2025+type@sequential+block@{seq_ids[1]}"
+        assert by_title["Kết quả"].get("index_in_children_list") == "0"
+        assert by_title["Kết quả"].find("exam_result") is not None
+
+        draft_probs = [n for n in names if n.startswith("course/drafts/problem/") and n.endswith(".xml")]
+        assert len(draft_probs) == 1 + 5  # 1 manual + 5 matching tag "test"
 
 
 def test_exam_api_parse_and_export_with_validation():
