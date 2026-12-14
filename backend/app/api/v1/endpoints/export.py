@@ -20,7 +20,9 @@ async def export_openedx(
     files: List[UploadFile] = File([]),
     outline: str = Form(...),
     questions: str = Form(...),
-    filename: Optional[str] = Query(None)
+    filename: Optional[str] = Query(None),
+    course_settings: Optional[str] = Form(None),
+    assessments: Optional[str] = Form(None),
 ):
     """Export outline and questions to Open edX format"""
     try:
@@ -29,6 +31,14 @@ async def export_openedx(
         # Parse input data
         outline_data = json.loads(outline)
         questions_data = json.loads(questions)
+        raw_course_settings = course_settings if isinstance(course_settings, str) else None
+        raw_assessments = assessments if isinstance(assessments, str) else None
+        course_cfg = json.loads(raw_course_settings) if raw_course_settings else {}
+        assessments_map = json.loads(raw_assessments) if raw_assessments else {}
+        if not isinstance(course_cfg, dict):
+            course_cfg = {}
+        if not isinstance(assessments_map, dict):
+            assessments_map = {}
         
         # Create safe filename
         safe_filename = "".join(c for c in (filename or "course_export") if c.isalnum() or c in ('-', '_', '.'))
@@ -72,13 +82,52 @@ async def export_openedx(
                 message=f"Lỗi kiểm tra dữ liệu In-Video Quiz:\n{error_list_str}"
             )
 
+        # Validate assessment subsections before export
+        from app.services.exam.assessment_store import (
+            load_assessment_snapshot,
+            snapshot_to_parsed_library,
+        )
+        assessment_errors = []
+        for ch in outline_list:
+            for sub in ch.get("subsections", []):
+                sub_kind = (sub.get("kind") or "").strip().lower()
+                if sub_kind == "assessment" or sub.get("assessment_id") or sub.get("assessment_data"):
+                    aid = (sub.get("assessment_id") or "").strip()
+                    sub_title = sub.get("title") or aid or "Bài kiểm tra"
+                    try:
+                        snap = sub.get("assessment_data") or (
+                            assessments_map.get(aid) if aid else None
+                        ) or (load_assessment_snapshot(aid) if aid else None)
+                        if not snap:
+                            assessment_errors.append(
+                                f"Không tìm thấy dữ liệu lưu tạm cho '{sub_title}'."
+                            )
+                        else:
+                            snapshot_to_parsed_library(snap)
+                    except Exception as exc:
+                        assessment_errors.append(f"'{sub_title}': {exc}")
+
+        if assessment_errors:
+            err_str = "\n".join(f"• {e}" for e in assessment_errors)
+            return ExportResponse(
+                success=False,
+                tar_file="",
+                export_type="openedx",
+                message=f"Lỗi kiểm tra Homework / Bài kiểm tra:\n{err_str}",
+            )
+
         try:
             # Prepare data for export
             export_data = {
                 "outline": outline_list,
                 "questions": questions_data.get('questions', []) if isinstance(questions_data, dict) else questions_data,
                 "uploaded_pdfs": uploaded_asset_paths,
-                "uploaded_assets": uploaded_asset_paths
+                "uploaded_assets": uploaded_asset_paths,
+                "assessments": assessments_map,
+                "org": course_cfg.get("org"),
+                "course": course_cfg.get("course"),
+                "run": course_cfg.get("run"),
+                "grading_policy": course_cfg.get("grading_policy"),
             }
             
             # Export using service

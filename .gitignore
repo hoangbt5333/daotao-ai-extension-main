@@ -19,6 +19,7 @@ backend/.env
 backend/.env.*
 backend/exports/
 backend/uploads/
+backend/saved_assessments/
 
 # Node/Next.js/Frontend
 node_modules/

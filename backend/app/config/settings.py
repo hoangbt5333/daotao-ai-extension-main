@@ -24,6 +24,7 @@ class FileSettings(BaseSettings):
     """File handling settings"""
     upload_dir: str = Field(default="uploads", env="UPLOAD_DIR")
     export_dir: str = Field(default="exports", env="EXPORT_DIR")
+    assessment_dir: str = Field(default="saved_assessments", env="ASSESSMENT_DIR")
     max_file_size: int = Field(default=50 * 1024 * 1024, env="MAX_FILE_SIZE")  # 50MB
     allowed_extensions: List[str] = Field(default=[".pdf", ".docx", ".txt"], env="ALLOWED_EXTENSIONS")
     

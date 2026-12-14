@@ -9,6 +9,14 @@ from pydantic import BaseModel, Field
 
 from app.config.settings import get_settings
 from app.models.schemas.responses import ExportResponse
+from app.services.exam.assessment_store import (
+    build_assessment_snapshot,
+    delete_assessment,
+    list_assessments,
+    load_assessment_snapshot,
+    save_assessment_snapshot,
+    to_summary_dict,
+)
 from app.services.exam.library_reader import (
     filter_questions_and,
     load_parsed_library,
@@ -209,3 +217,84 @@ async def export_exam_package(req: ExamExportRequest) -> ExportResponse:
             export_type="exam",
             message=f"Lỗi xuất đề thi: {exc}",
         )
+
+
+class SaveAssessmentRequest(ExamExportRequest):
+    assessment_id: Optional[str] = None
+
+
+@router.get("/assessments")
+async def get_saved_assessments() -> Dict[str, Any]:
+    """List temporarily saved Homework / Exam assessments."""
+    items = list_assessments()
+    return {
+        "success": True,
+        "assessments": items,
+    }
+
+
+@router.post("/assessments")
+async def save_assessment_endpoint(req: SaveAssessmentRequest) -> Dict[str, Any]:
+    """Validate and save a self-contained Homework / Exam snapshot for course integration."""
+    library = load_parsed_library(req.library_session_id)
+    if not library:
+        return {
+            "success": False,
+            "message": "Không tìm thấy dữ liệu Library trong phiên làm việc. Vui lòng upload lại file Library .tar.gz.",
+        }
+
+    err = _validate_exam_business_rules(req, library)
+    if err:
+        return {
+            "success": False,
+            "message": err,
+        }
+
+    try:
+        exam_cfg = req.model_dump(exclude={"assessment_id"})
+        snapshot = build_assessment_snapshot(
+            exam_cfg, library, assessment_id=req.assessment_id
+        )
+        save_assessment_snapshot(snapshot)
+        return {
+            "success": True,
+            "assessment": to_summary_dict(snapshot),
+            "snapshot": snapshot,
+            "message": f"Đã lưu tạm '{snapshot['title']}' thành công.",
+        }
+    except ValueError as exc:
+        return {"success": False, "message": str(exc)}
+    except Exception as exc:
+        return {"success": False, "message": f"Lỗi lưu bài tập/đề thi: {exc}"}
+
+
+@router.get("/assessments/{assessment_id}")
+async def get_saved_assessment_detail(assessment_id: str) -> Dict[str, Any]:
+    """Retrieve a full self-contained assessment JSON snapshot."""
+    try:
+        snapshot = load_assessment_snapshot(assessment_id)
+    except ValueError as exc:
+        return {"success": False, "message": str(exc)}
+
+    if not snapshot:
+        return {"success": False, "message": "Không tìm thấy bài tập/đề thi đã lưu."}
+
+    return {
+        "success": True,
+        "assessment": to_summary_dict(snapshot),
+        "snapshot": snapshot,
+    }
+
+
+@router.delete("/assessments/{assessment_id}")
+async def delete_saved_assessment_endpoint(assessment_id: str) -> Dict[str, Any]:
+    """Delete a saved assessment JSON snapshot."""
+    try:
+        deleted = delete_assessment(assessment_id)
+    except ValueError as exc:
+        return {"success": False, "message": str(exc)}
+
+    if not deleted:
+        return {"success": False, "message": "Không tìm thấy bài tập/đề thi để xóa."}
+
+    return {"success": True, "message": "Đã xóa bài tập/đề thi khỏi danh sách lưu tạm."}
