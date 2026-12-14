@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { 
   Box, 
   Button, 
@@ -17,14 +17,15 @@ import {
   DialogTitle,
   DialogContent,
   DialogContentText,
-  DialogActions
+  DialogActions,
+  Stack
 } from "@mui/material";
 import Table from "@mui/material/Table";
 import TableHead from "@mui/material/TableHead";
 import TableBody from "@mui/material/TableBody";
 import TableRow from "@mui/material/TableRow";
 import TableCell from "@mui/material/TableCell";
-import EditableOutlineTree, { OutlineData } from "./EditableOutlineTree";
+import EditableOutlineTree, { OutlineData, SavedAssessmentOption } from "./EditableOutlineTree";
 import FolderIcon from '@mui/icons-material/Folder';
 import UploadIcon from '@mui/icons-material/Upload';
 import DownloadIcon from '@mui/icons-material/Download';
@@ -36,6 +37,7 @@ import DescriptionIcon from '@mui/icons-material/Description';
 import InsertDriveFileIcon from '@mui/icons-material/InsertDriveFile';
 import { getApiUrl, API_ENDPOINTS, API_CONFIG } from "../config/api";
 import { mergeFiles, formatFileSize, getUnitsWithMissingFiles } from "../utils/fileHelpers";
+import { CourseWorkspaceState, useWorkspace } from "../context/WorkspaceContext";
 
 const steps = [
   "Nhập outline",
@@ -44,28 +46,126 @@ const steps = [
 ];
 
 export default function CourseGeneratorTool() {
-  const [activeStep, setActiveStep] = useState(0);
+  const { courseState, setCourseState, resetCourseState } = useWorkspace();
+
+  const updateCourseField = <K extends keyof CourseWorkspaceState>(
+    key: K,
+    valOrUpdater: CourseWorkspaceState[K] | ((prev: CourseWorkspaceState[K]) => CourseWorkspaceState[K])
+  ) => {
+    setCourseState((prev) => ({
+      ...prev,
+      [key]:
+        typeof valOrUpdater === "function"
+          ? (valOrUpdater as (p: CourseWorkspaceState[K]) => CourseWorkspaceState[K])(prev[key])
+          : valOrUpdater,
+    }));
+  };
+
+  const activeStep = courseState.activeStep;
+  const setActiveStep = (v: number | ((p: number) => number)) => updateCourseField("activeStep", v);
   const [file, setFile] = useState<File | null>(null);
   const [text, setText] = useState("");
-  const [outline, setOutline] = useState<OutlineData>({ outline: [] });
-  const [questions, setQuestions] = useState<any[]>([]);
-  const [tarFile, setTarFile] = useState<string | null>(null);
-  const [conversionLog, setConversionLog] = useState<string>("");
+  const outline = courseState.outline;
+  const setOutline = (v: OutlineData | ((p: OutlineData) => OutlineData)) => updateCourseField("outline", v);
+  const questions = courseState.questions;
+  const setQuestions = (v: any[] | ((p: any[]) => any[])) => updateCourseField("questions", v);
+  const tarFile = courseState.tarFile;
+  const setTarFile = (v: string | null) => updateCourseField("tarFile", v);
+  const conversionLog = courseState.conversionLog;
+  const setConversionLog = (v: string) => updateCourseField("conversionLog", v);
   const [packagingLog, setPackagingLog] = useState<string>("");
   const [loading, setLoading] = useState(false);
   const [snackbar, setSnackbar] = useState<{open: boolean, message: string, severity: 'success'|'error'|'info'|'warning'}>({open: false, message: '', severity: 'success'});
-  const [exportFilename, setExportFilename] = useState<string>("course_export");
-  const [pdfFiles, setPdfFiles] = useState<File[]>([]);
-  const [mappingStatus, setMappingStatus] = useState<string>("");
+  const exportFilename = courseState.exportFilename;
+  const setExportFilename = (v: string) => updateCourseField("exportFilename", v);
+  const pdfFiles = courseState.pdfFiles;
+  const setPdfFiles = (v: File[] | ((p: File[]) => File[])) => updateCourseField("pdfFiles", v);
+  const mappingStatus = courseState.mappingStatus;
+  const setMappingStatus = (v: string) => updateCourseField("mappingStatus", v);
   const [pastedText, setPastedText] = useState("");
   const [customPrompt, setCustomPrompt] = useState("");
-  const [excelFile, setExcelFile] = useState<File | null>(null);
-  const [excelRows, setExcelRows] = useState<any[]>([]);
-  const [excelWarnings, setExcelWarnings] = useState<string[]>([]);
-  const [excelOutlinePreview, setExcelOutlinePreview] = useState<OutlineData | null>(null);
+  const excelFile = courseState.excelFile;
+  const setExcelFile = (v: File | null) => updateCourseField("excelFile", v);
+  const excelRows = courseState.excelRows;
+  const setExcelRows = (v: any[]) => updateCourseField("excelRows", v);
+  const excelWarnings = courseState.excelWarnings;
+  const setExcelWarnings = (v: string[]) => updateCourseField("excelWarnings", v);
+  const excelOutlinePreview = courseState.excelOutlinePreview;
+  const setExcelOutlinePreview = (v: OutlineData | null) => updateCourseField("excelOutlinePreview", v);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
-  const [mappedFileNames, setMappedFileNames] = useState<string[]>([]);
-  const [unmatchedFiles, setUnmatchedFiles] = useState<string[]>([]);
+  const mappedFileNames = courseState.mappedFileNames;
+  const setMappedFileNames = (v: string[] | ((p: string[]) => string[])) => updateCourseField("mappedFileNames", v);
+  const unmatchedFiles = courseState.unmatchedFiles;
+  const setUnmatchedFiles = (v: string[] | ((p: string[]) => string[])) => updateCourseField("unmatchedFiles", v);
+  const [savedAssessments, setSavedAssessments] = useState<SavedAssessmentOption[]>([]);
+  const courseOrg = courseState.courseOrg;
+  const setCourseOrg = (v: string) => updateCourseField("courseOrg", v);
+  const courseCode = courseState.courseCode;
+  const setCourseCode = (v: string) => updateCourseField("courseCode", v);
+  const courseRun = courseState.courseRun;
+  const setCourseRun = (v: string) => updateCourseField("courseRun", v);
+  const gradingWeights = courseState.gradingWeights;
+  const setGradingWeights = (v: Record<string, number> | ((p: Record<string, number>) => Record<string, number>)) =>
+    updateCourseField("gradingWeights", v);
+
+  const fetchSavedAssessments = async () => {
+    try {
+      const res = await fetch(getApiUrl(API_ENDPOINTS.EXAM_ASSESSMENTS));
+      const data = await res.json();
+      if (data.success && Array.isArray(data.assessments)) {
+        setSavedAssessments(data.assessments);
+      }
+    } catch {
+      // ignore silent fetch failure
+    }
+  };
+
+  useEffect(() => {
+    fetchSavedAssessments();
+  }, []);
+
+  const assessmentFormatCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const ch of outline.outline || []) {
+      for (const sub of ch.subsections || []) {
+        const isAssm = sub.kind === 'assessment' || Boolean(sub.assessment_id) || Boolean(sub.assessment_data);
+        if (!isAssm) continue;
+        const fmt = (sub.assessment_format || 'Homework').trim();
+        counts[fmt] = (counts[fmt] || 0) + 1;
+      }
+    }
+    return counts;
+  }, [outline]);
+
+  const effectiveGradingWeights = useMemo(() => {
+    const formats = Object.keys(assessmentFormatCounts);
+    if (formats.length === 0) return {};
+    const result: Record<string, number> = {};
+    const hasCustomAll = formats.every((f) => typeof gradingWeights[f] === 'number' && gradingWeights[f] > 0);
+    if (hasCustomAll) {
+      formats.forEach((f) => {
+        result[f] = gradingWeights[f];
+      });
+      return result;
+    }
+    if (formats.length === 2 && formats.includes('Homework') && formats.includes('Final Exam')) {
+      result['Homework'] = gradingWeights['Homework'] ?? 40;
+      result['Final Exam'] = gradingWeights['Final Exam'] ?? 60;
+      return result;
+    }
+    const base = Math.floor(100 / formats.length);
+    let used = 0;
+    formats.forEach((f, idx) => {
+      if (idx === formats.length - 1) {
+        result[f] = gradingWeights[f] ?? (100 - used);
+      } else {
+        const val = gradingWeights[f] ?? base;
+        result[f] = val;
+        used += val;
+      }
+    });
+    return result;
+  }, [assessmentFormatCounts, gradingWeights]);
 
   const getFileIcon = (fileName: string) => {
     const lower = fileName.toLowerCase();
@@ -334,6 +434,21 @@ export default function CourseGeneratorTool() {
       });
       formData.append("outline", JSON.stringify(outline));
       formData.append("questions", JSON.stringify(questions));
+
+      const gradingPolicyMap: Record<string, number> = {};
+      Object.entries(effectiveGradingWeights).forEach(([fmt, pct]) => {
+        if (pct > 0) gradingPolicyMap[fmt] = Number((pct / 100).toFixed(4));
+      });
+      formData.append(
+        "course_settings",
+        JSON.stringify({
+          org: courseOrg.trim() || "SoDiTEC",
+          course: courseCode.trim() || "TDC01",
+          run: courseRun.trim() || "2024-May",
+          grading_policy: Object.keys(gradingPolicyMap).length > 0 ? gradingPolicyMap : undefined,
+        })
+      );
+
       const res = await fetch(getApiUrl(`${API_ENDPOINTS.EXPORT}?filename=${encodeURIComponent(exportFilename)}`), {
         method: "POST",
         body: formData,
@@ -362,19 +477,10 @@ export default function CourseGeneratorTool() {
   const handleNext = () => setActiveStep((prev) => prev + 1);
   const handleBack = () => setActiveStep((prev) => prev - 1);
   const handleReset = () => {
-    setActiveStep(0);
+    resetCourseState();
     setFile(null);
     setText("");
-    setOutline({ outline: [] });
-    setQuestions([]);
-    setTarFile(null);
-    setConversionLog("");
     setPackagingLog("");
-    setExportFilename("course_export");
-    setPdfFiles([]);
-    setMappedFileNames([]);
-    setUnmatchedFiles([]);
-    setMappingStatus("");
     setPastedText("");
     setCustomPrompt("");
   };
@@ -507,9 +613,25 @@ export default function CourseGeneratorTool() {
             )}
             {excelOutlinePreview && (
               <Box sx={{ mt: 2 }}>
-                <EditableOutlineTree outlineData={excelOutlinePreview} onChange={setExcelOutlinePreview as any} />
+                <EditableOutlineTree
+                  outlineData={excelOutlinePreview}
+                  onChange={setExcelOutlinePreview as any}
+                  savedAssessments={savedAssessments}
+                  onRefreshAssessments={fetchSavedAssessments}
+                />
                 <Button variant="contained" onClick={applyExcelOutline} sx={{ mt: 2 }}>
                   Dùng outline này
+                </Button>
+              </Box>
+            )}
+            {(!outline || outline.outline.length === 0) && !excelOutlinePreview && (
+              <Box sx={{ mt: 2 }}>
+                <Button
+                  size="small"
+                  variant="text"
+                  onClick={() => setOutline({ outline: [{ title: "Chương 1", subsections: [] }] })}
+                >
+                  + Hoặc tạo khung khóa học thủ công (không dùng file Excel)
                 </Button>
               </Box>
             )}
@@ -658,7 +780,12 @@ export default function CourseGeneratorTool() {
 
           {outline && outline.outline.length > 0 && (
             <>
-              <EditableOutlineTree outlineData={outline} onChange={setOutline} />
+              <EditableOutlineTree
+                outlineData={outline}
+                onChange={setOutline}
+                savedAssessments={savedAssessments}
+                onRefreshAssessments={fetchSavedAssessments}
+              />
               
               {pdfFiles.length > 0 && (
                 <Paper sx={{ p: 2, mb: 3 }}>
@@ -718,6 +845,67 @@ export default function CourseGeneratorTool() {
           <Paper sx={{ p: 2, mb: 3 }}>
             <Typography variant="subtitle1" fontWeight={600} mb={2}>Chuyển đổi sang định dạng Open edX</Typography>
             {renderMissingFilesAlert()}
+
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ mb: 2 }}>
+              <TextField
+                label="Tổ chức (Org)"
+                value={courseOrg}
+                onChange={(e) => setCourseOrg(e.target.value)}
+                size="small"
+              />
+              <TextField
+                label="Mã khóa học (Course)"
+                value={courseCode}
+                onChange={(e) => setCourseCode(e.target.value)}
+                size="small"
+              />
+              <TextField
+                label="Đợt học (Run)"
+                value={courseRun}
+                onChange={(e) => setCourseRun(e.target.value)}
+                size="small"
+              />
+            </Stack>
+
+            {Object.keys(assessmentFormatCounts).length > 0 && (
+              <Paper variant="outlined" sx={{ p: 2, mb: 2, bgcolor: '#fafafa' }}>
+                <Typography variant="subtitle2" fontWeight={600} mb={1}>
+                  Cấu hình tỷ trọng điểm (Grading Policy)
+                </Typography>
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={2} flexWrap="wrap">
+                  {Object.entries(assessmentFormatCounts).map(([fmt, cnt]) => (
+                    <TextField
+                      key={fmt}
+                      label={`${fmt} (${cnt} bài) — %`}
+                      type="number"
+                      size="small"
+                      value={effectiveGradingWeights[fmt] ?? 0}
+                      onChange={(e) =>
+                        setGradingWeights((prev) => ({
+                          ...prev,
+                          [fmt]: Math.max(0, Math.min(100, Number(e.target.value))),
+                        }))
+                      }
+                      sx={{ width: 210 }}
+                    />
+                  ))}
+                </Stack>
+                {(() => {
+                  const total = Object.values(effectiveGradingWeights).reduce((acc, v) => acc + v, 0);
+                  return (
+                    <Typography
+                      variant="caption"
+                      color={total === 100 ? "success.main" : "warning.main"}
+                      display="block"
+                      sx={{ mt: 1 }}
+                    >
+                      Tổng trọng số: {total}% {total !== 100 ? "(Khuyến nghị tổng bằng 100%)" : "(Hợp lệ)"}
+                    </Typography>
+                  );
+                })()}
+              </Paper>
+            )}
+
             <TextField
               label="Tên file xuất ra (.tar.gz)"
               value={exportFilename}

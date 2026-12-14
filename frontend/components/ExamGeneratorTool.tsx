@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Autocomplete,
@@ -32,7 +32,10 @@ import UploadFileIcon from "@mui/icons-material/UploadFile";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteIcon from "@mui/icons-material/Delete";
 import DownloadIcon from "@mui/icons-material/Download";
+import BookmarkAddIcon from "@mui/icons-material/BookmarkAdd";
+import RestartAltIcon from "@mui/icons-material/RestartAlt";
 import { API_ENDPOINTS, getApiUrl } from "../config/api";
+import { ExamWorkspaceState, useWorkspace } from "../context/WorkspaceContext";
 
 const STEPS = [
   "1. Nhập Library (.tar.gz)",
@@ -98,6 +101,20 @@ interface ExamUnit {
   blocks: ExamBlock[];
 }
 
+interface SavedAssessmentSummary {
+  assessment_id: string;
+  title: string;
+  format: string;
+  graded: boolean;
+  is_time_limited: boolean;
+  default_time_limit_minutes: number;
+  total_units: number;
+  total_blocks: number;
+  total_questions_snapshot: number;
+  library_display_name: string;
+  created_at: string;
+}
+
 function filterQuestionsAnd(questions: LibraryQuestion[], requiredTags: string[]): LibraryQuestion[] {
   if (!requiredTags.length) return questions;
   return questions.filter((q) => requiredTags.every((t) => q.tags.includes(t)));
@@ -108,50 +125,103 @@ function uid(): string {
 }
 
 export default function ExamGeneratorTool() {
-  const [activeStep, setActiveStep] = useState(0);
+  const { examState, setExamState, resetExamState } = useWorkspace();
+
+  const updateExamField = <K extends keyof ExamWorkspaceState>(
+    key: K,
+    valOrUpdater: ExamWorkspaceState[K] | ((prev: ExamWorkspaceState[K]) => ExamWorkspaceState[K])
+  ) => {
+    setExamState((prev) => ({
+      ...prev,
+      [key]:
+        typeof valOrUpdater === "function"
+          ? (valOrUpdater as (p: ExamWorkspaceState[K]) => ExamWorkspaceState[K])(prev[key])
+          : valOrUpdater,
+    }));
+  };
+
+  const activeStep = examState.activeStep;
+  const setActiveStep = (v: number | ((p: number) => number)) => updateExamField("activeStep", v);
 
   // Step 1: Libraries
-  const [libraries, setLibraries] = useState<ParsedLibrarySummary[]>([]);
-  const [selectedLibraryId, setSelectedLibraryId] = useState<string>("");
+  const libraries = examState.libraries as ParsedLibrarySummary[];
+  const setLibraries = (v: ParsedLibrarySummary[] | ((p: ParsedLibrarySummary[]) => ParsedLibrarySummary[])) =>
+    updateExamField("libraries", v);
+  const selectedLibraryId = examState.selectedLibraryId;
+  const setSelectedLibraryId = (v: string) => updateExamField("selectedLibraryId", v);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   // Step 2: Exam settings
-  const [examName, setExamName] = useState("Đề thi giữa kỳ");
-  const [chapterName, setChapterName] = useState("Thi giữa kỳ");
-  const [chapterHidden, setChapterHidden] = useState(false);
-  const [org, setOrg] = useState("SoDiTEC");
-  const [courseCode, setCourseCode] = useState("EXAM01");
-  const [run, setRun] = useState("2026");
+  const examName = examState.examName;
+  const setExamName = (v: string | ((p: string) => string)) => updateExamField("examName", v);
+  const chapterName = examState.chapterName;
+  const setChapterName = (v: string | ((p: string) => string)) => updateExamField("chapterName", v);
+  const chapterHidden = examState.chapterHidden;
+  const setChapterHidden = (v: boolean) => updateExamField("chapterHidden", v);
+  const org = examState.org;
+  const setOrg = (v: string) => updateExamField("org", v);
+  const courseCode = examState.courseCode;
+  const setCourseCode = (v: string) => updateExamField("courseCode", v);
+  const run = examState.run;
+  const setRun = (v: string) => updateExamField("run", v);
 
-  const [graded, setGraded] = useState(true);
-  const [examFormat, setExamFormat] = useState("Midterm Exam");
-  const [startVn, setStartVn] = useState("");
-  const [dueVn, setDueVn] = useState("");
-  const [hideAfterDue, setHideAfterDue] = useState(true);
+  const graded = examState.graded;
+  const setGraded = (v: boolean) => updateExamField("graded", v);
+  const examFormat = examState.examFormat;
+  const setExamFormat = (v: string) => updateExamField("examFormat", v);
+  const startVn = examState.startVn;
+  const setStartVn = (v: string) => updateExamField("startVn", v);
+  const dueVn = examState.dueVn;
+  const setDueVn = (v: string) => updateExamField("dueVn", v);
+  const hideAfterDue = examState.hideAfterDue;
+  const setHideAfterDue = (v: boolean) => updateExamField("hideAfterDue", v);
 
-  const [isTimeLimited, setIsTimeLimited] = useState(true);
-  const [timeLimitMinutes, setTimeLimitMinutes] = useState(90);
-  const [isLockedSession, setIsLockedSession] = useState(false);
-  const [lockedDelayTime, setLockedDelayTime] = useState(5);
+  const isTimeLimited = examState.isTimeLimited;
+  const setIsTimeLimited = (v: boolean) => updateExamField("isTimeLimited", v);
+  const timeLimitMinutes = examState.timeLimitMinutes;
+  const setTimeLimitMinutes = (v: number | ((p: number) => number)) => updateExamField("timeLimitMinutes", v);
+  const isLockedSession = examState.isLockedSession;
+  const setIsLockedSession = (v: boolean) => updateExamField("isLockedSession", v);
+  const lockedDelayTime = examState.lockedDelayTime;
+  const setLockedDelayTime = (v: number) => updateExamField("lockedDelayTime", v);
 
-  const [enableQuizNav, setEnableQuizNav] = useState(true);
-  const [enableExamResult, setEnableExamResult] = useState(false);
-  const [publishOnImport, setPublishOnImport] = useState(false);
+  const enableQuizNav = examState.enableQuizNav;
+  const setEnableQuizNav = (v: boolean) => updateExamField("enableQuizNav", v);
+  const enableExamResult = examState.enableExamResult;
+  const setEnableExamResult = (v: boolean) => updateExamField("enableExamResult", v);
+  const publishOnImport = examState.publishOnImport;
+  const setPublishOnImport = (v: boolean) => updateExamField("publishOnImport", v);
 
-  const [units, setUnits] = useState<ExamUnit[]>([
-    {
-      id: uid(),
-      title: "Phần 1",
-      visible_to_staff_only: false,
-      blocks: [],
-    },
-  ]);
+  const units = examState.units as ExamUnit[];
+  const setUnits = (v: ExamUnit[] | ((p: ExamUnit[]) => ExamUnit[])) => updateExamField("units", v);
 
-  // Step 3: Export
+  // Step 3: Export & Save draft
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
-  const [tarFileUrl, setTarFileUrl] = useState<string | null>(null);
+  const tarFileUrl = examState.tarFileUrl;
+  const setTarFileUrl = (v: string | null) => updateExamField("tarFileUrl", v);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const savedDraftSuccess = examState.savedDraftSuccess;
+  const setSavedDraftSuccess = (v: { message: string; snapshot: Record<string, unknown> } | null) =>
+    updateExamField("savedDraftSuccess", v);
+  const [savedAssessments, setSavedAssessments] = useState<SavedAssessmentSummary[]>([]);
+
+  const fetchSavedAssessments = async () => {
+    try {
+      const res = await fetch(getApiUrl(API_ENDPOINTS.EXAM_ASSESSMENTS));
+      const data = await res.json();
+      if (data.success && Array.isArray(data.assessments)) {
+        setSavedAssessments(data.assessments);
+      }
+    } catch {
+      // Ignore silent background load failure
+    }
+  };
+
+  useEffect(() => {
+    fetchSavedAssessments();
+  }, []);
 
   const selectedLibrary = useMemo(
     () => libraries.find((l) => l.library_session_id === selectedLibraryId) || null,
@@ -328,69 +398,160 @@ export default function ExamGeneratorTool() {
     return null;
   };
 
+  const buildExamPayload = () => {
+    if (!selectedLibrary) return null;
+    return {
+      library_session_id: selectedLibrary.library_session_id,
+      library_version: "",
+      exam_name: examName.trim(),
+      chapter_name: chapterName.trim() || "Bài kiểm tra",
+      chapter_visible_to_staff_only: chapterHidden,
+      org: org.trim() || "SoDiTEC",
+      course: courseCode.trim() || "EXAM01",
+      run: run.trim() || "2026",
+      graded,
+      format: examFormat,
+      start: startVn || null,
+      due: dueVn || null,
+      hide_after_due: hideAfterDue,
+      show_correctness: "never",
+      is_time_limited: isTimeLimited,
+      default_time_limit_minutes: isTimeLimited ? timeLimitMinutes : 0,
+      is_locked_session: isLockedSession,
+      locked_delay_time: isLockedSession ? lockedDelayTime : 0,
+      enable_quiz_navigation: enableQuizNav,
+      enable_exam_result: enableExamResult,
+      publish_on_import: publishOnImport,
+      units: units.map((u) => ({
+        title: u.title.trim(),
+        visible_to_staff_only: u.visible_to_staff_only,
+        blocks: u.blocks.map((b) =>
+          b.type === "manual_select_question"
+            ? {
+                type: "manual_select_question",
+                hide_display_name: b.hide_display_name,
+                shuffle_questions: b.shuffle_questions,
+                questions: b.questions.map((q) => ({
+                  block_id: q.block_id,
+                  max_attempts: q.max_attempts ? parseInt(q.max_attempts, 10) : null,
+                  weight: q.weight ? parseFloat(q.weight) : null,
+                })),
+              }
+            : b.mode === "by_tags"
+            ? {
+                type: "random_xblock_v2",
+                rules: b.rules.map((r) => ({ tags: r.tags, count: r.count })),
+              }
+            : {
+                type: "random_xblock_v2",
+                rules: [],
+                max_count: b.max_count,
+              }
+        ),
+      })),
+    };
+  };
+
+  const applyPreset = (preset: "homework" | "final_exam") => {
+    if (preset === "homework") {
+      setExamName((prev) => (prev === "Đề thi giữa kỳ" || prev === "Kiểm tra cuối khóa" ? "Homework Chương 1" : prev));
+      setGraded(true);
+      setExamFormat("Homework");
+      setIsTimeLimited(false);
+      setIsLockedSession(false);
+      setHideAfterDue(false);
+      setEnableQuizNav(true);
+      setEnableExamResult(false);
+    } else {
+      setExamName((prev) => (prev === "Đề thi giữa kỳ" || prev.startsWith("Homework") ? "Kiểm tra cuối khóa" : prev));
+      setChapterName("Kiểm tra cuối khóa");
+      setGraded(true);
+      setExamFormat("Final Exam");
+      setIsTimeLimited(true);
+      setTimeLimitMinutes((prev) => (prev > 0 ? prev : 60));
+      setHideAfterDue(true);
+      setEnableQuizNav(true);
+    }
+  };
+
+  const handleDownloadSnapshotJson = (snapshot: Record<string, unknown>, fileBaseName?: string) => {
+    const rawName = (fileBaseName || (snapshot.title as string) || "assessment")
+      .replace(/[^a-zA-Z0-9-_\u00C0-\u024F\s]/g, "")
+      .trim()
+      .replace(/\s+/g, "_");
+    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${rawName || "assessment"}.hw.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleSaveAssessment = async () => {
+    const err = validateStep2();
+    if (err) {
+      setExportError(err);
+      return;
+    }
+    const payload = buildExamPayload();
+    if (!payload) return;
+
+    setSavingDraft(true);
+    setExportError(null);
+    setSavedDraftSuccess(null);
+    try {
+      const res = await fetch(getApiUrl(API_ENDPOINTS.EXAM_ASSESSMENTS), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        setExportError(data.message || "Lưu tạm thất bại.");
+        return;
+      }
+      setSavedDraftSuccess({
+        message: data.message || "Đã lưu tạm bài tập/đề thi.",
+        snapshot: data.snapshot,
+      });
+      await fetchSavedAssessments();
+    } catch (e: unknown) {
+      setExportError(e instanceof Error ? e.message : "Lỗi kết nối khi lưu tạm.");
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
+  const handleDeleteSavedAssessment = async (assessmentId: string) => {
+    try {
+      const res = await fetch(getApiUrl(`${API_ENDPOINTS.EXAM_ASSESSMENTS}/${assessmentId}`), {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (data.success) {
+        setSavedAssessments((prev) => prev.filter((a) => a.assessment_id !== assessmentId));
+      }
+    } catch {
+      // ignore
+    }
+  };
+
   const handleExportExam = async () => {
     const err = validateStep2();
     if (err) {
       setExportError(err);
       return;
     }
-    if (!selectedLibrary) return;
+    const payload = buildExamPayload();
+    if (!payload) return;
 
     setExporting(true);
     setExportError(null);
     setTarFileUrl(null);
     try {
-      const payload = {
-        library_session_id: selectedLibrary.library_session_id,
-        library_version: "",
-        exam_name: examName.trim(),
-        chapter_name: chapterName.trim() || "Bài kiểm tra",
-        chapter_visible_to_staff_only: chapterHidden,
-        org: org.trim() || "SoDiTEC",
-        course: courseCode.trim() || "EXAM01",
-        run: run.trim() || "2026",
-        graded,
-        format: examFormat,
-        start: startVn || null,
-        due: dueVn || null,
-        hide_after_due: hideAfterDue,
-        show_correctness: "never",
-        is_time_limited: isTimeLimited,
-        default_time_limit_minutes: isTimeLimited ? timeLimitMinutes : 0,
-        is_locked_session: isLockedSession,
-        locked_delay_time: isLockedSession ? lockedDelayTime : 0,
-        enable_quiz_navigation: enableQuizNav,
-        enable_exam_result: enableExamResult,
-        publish_on_import: publishOnImport,
-        units: units.map((u) => ({
-          title: u.title.trim(),
-          visible_to_staff_only: u.visible_to_staff_only,
-          blocks: u.blocks.map((b) =>
-            b.type === "manual_select_question"
-              ? {
-                  type: "manual_select_question",
-                  hide_display_name: b.hide_display_name,
-                  shuffle_questions: b.shuffle_questions,
-                  questions: b.questions.map((q) => ({
-                    block_id: q.block_id,
-                    max_attempts: q.max_attempts ? parseInt(q.max_attempts, 10) : null,
-                    weight: q.weight ? parseFloat(q.weight) : null,
-                  })),
-                }
-              : b.mode === "by_tags"
-              ? {
-                  type: "random_xblock_v2",
-                  rules: b.rules.map((r) => ({ tags: r.tags, count: r.count })),
-                }
-              : {
-                  type: "random_xblock_v2",
-                  rules: [],
-                  max_count: b.max_count,
-                }
-          ),
-        })),
-      };
-
       const res = await fetch(getApiUrl(API_ENDPOINTS.EXAM_EXPORT), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -409,11 +570,28 @@ export default function ExamGeneratorTool() {
     }
   };
 
+  const handleResetExamForm = () => {
+    resetExamState();
+    setUploadError(null);
+    setExportError(null);
+  };
+
   return (
     <Box sx={{ p: 3, maxWidth: 1100, mx: "auto" }}>
-      <Typography variant="h4" fontWeight={700} gutterBottom>
-        Tạo Đề Thi / Bài Kiểm Tra Open edX (OLX)
-      </Typography>
+      <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" alignItems={{ xs: "flex-start", sm: "center" }} spacing={1.5} sx={{ mb: 1 }}>
+        <Typography variant="h4" fontWeight={700}>
+          Tạo Đề Thi / Bài Kiểm Tra Open edX (OLX)
+        </Typography>
+        <Button
+          size="small"
+          variant="outlined"
+          color="inherit"
+          startIcon={<RestartAltIcon />}
+          onClick={handleResetExamForm}
+        >
+          Đặt lại / Tạo mới
+        </Button>
+      </Stack>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
         Nhập gói Library (.tar.gz), cấu hình thiết lập đề thi, chọn câu hỏi thủ công hoặc bốc ngẫu nhiên theo tag (logic AND) và xuất gói .tar.gz chuẩn Studio.
       </Typography>
@@ -503,6 +681,41 @@ export default function ExamGeneratorTool() {
               Tiếp tục cấu hình đề thi
             </Button>
           </Box>
+
+          {savedAssessments.length > 0 && (
+            <Box sx={{ mt: 4 }}>
+              <Divider sx={{ mb: 2 }} />
+              <Typography variant="subtitle1" fontWeight={600} gutterBottom>
+                Kho bài tập / đề thi đang lưu tạm cho Khóa học ({savedAssessments.length})
+              </Typography>
+              <Stack spacing={1}>
+                {savedAssessments.map((item) => (
+                  <Paper
+                    key={item.assessment_id}
+                    variant="outlined"
+                    sx={{ p: 1.5, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1 }}
+                  >
+                    <Box>
+                      <Typography variant="body2" fontWeight={600}>
+                        {item.title}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {item.format} • {item.is_time_limited ? `${item.default_time_limit_minutes} phút` : "Không tính giờ"} • {item.total_units} phần ({item.total_questions_snapshot} câu dự phòng)
+                      </Typography>
+                    </Box>
+                    <IconButton
+                      size="small"
+                      color="error"
+                      onClick={() => handleDeleteSavedAssessment(item.assessment_id)}
+                      title="Xóa khỏi danh sách lưu tạm"
+                    >
+                      <DeleteIcon fontSize="small" />
+                    </IconButton>
+                  </Paper>
+                ))}
+              </Stack>
+            </Box>
+          )}
         </Paper>
       )}
 
@@ -510,9 +723,33 @@ export default function ExamGeneratorTool() {
       {activeStep === 1 && selectedLibrary && (
         <Stack spacing={3}>
           <Paper sx={{ p: 3 }}>
-            <Typography variant="h6" gutterBottom>
-              Thiết lập bài kiểm tra
-            </Typography>
+            <Stack
+              direction={{ xs: "column", sm: "row" }}
+              justifyContent="space-between"
+              alignItems={{ xs: "flex-start", sm: "center" }}
+              spacing={1.5}
+              sx={{ mb: 2 }}
+            >
+              <Typography variant="h6">
+                Thiết lập bài kiểm tra / Homework
+              </Typography>
+              <Stack direction="row" spacing={1}>
+                <Button
+                  size="small"
+                  variant={examFormat === "Homework" && !isTimeLimited ? "contained" : "outlined"}
+                  onClick={() => applyPreset("homework")}
+                >
+                  Mẫu nhanh: Homework (Không tính giờ)
+                </Button>
+                <Button
+                  size="small"
+                  variant={examFormat === "Final Exam" && isTimeLimited ? "contained" : "outlined"}
+                  onClick={() => applyPreset("final_exam")}
+                >
+                  Mẫu nhanh: Thi cuối khóa (Tính giờ)
+                </Button>
+              </Stack>
+            </Stack>
             <Stack spacing={2}>
               <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
                 <TextField
@@ -1059,6 +1296,25 @@ export default function ExamGeneratorTool() {
             </Alert>
           )}
 
+          {savedDraftSuccess && (
+            <Alert severity="success" sx={{ mb: 2 }}>
+              <Typography fontWeight={600} gutterBottom>
+                {savedDraftSuccess.message}
+              </Typography>
+              <Typography variant="body2" sx={{ mb: 1 }}>
+                Bạn có thể sang mục <strong>Tạo khóa học</strong> để gắn bài này vào cuối Chương hoặc làm bài kiểm tra cuối khóa.
+              </Typography>
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<DownloadIcon />}
+                onClick={() => handleDownloadSnapshotJson(savedDraftSuccess.snapshot, examName)}
+              >
+                Tải file cấu hình (.hw.json) dự phòng
+              </Button>
+            </Alert>
+          )}
+
           {tarFileUrl && (
             <Alert severity="success" sx={{ mb: 2 }}>
               <Typography fontWeight={600} gutterBottom>
@@ -1082,16 +1338,27 @@ export default function ExamGeneratorTool() {
             </Alert>
           )}
 
-          <Stack direction="row" justifyContent="space-between">
+          <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" spacing={1.5}>
             <Button onClick={() => setActiveStep(1)}>Quay lại chỉnh sửa</Button>
-            <Button
-              variant="contained"
-              onClick={handleExportExam}
-              disabled={exporting}
-              startIcon={exporting ? <CircularProgress size={18} color="inherit" /> : undefined}
-            >
-              {exporting ? "Đang xuất .tar.gz..." : "Xuất gói đề thi (.tar.gz)"}
-            </Button>
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
+              <Button
+                variant="outlined"
+                color="primary"
+                onClick={handleSaveAssessment}
+                disabled={savingDraft || exporting}
+                startIcon={savingDraft ? <CircularProgress size={18} color="inherit" /> : <BookmarkAddIcon />}
+              >
+                {savingDraft ? "Đang lưu tạm..." : "Lưu tạm để ghép Khóa học"}
+              </Button>
+              <Button
+                variant="contained"
+                onClick={handleExportExam}
+                disabled={exporting || savingDraft}
+                startIcon={exporting ? <CircularProgress size={18} color="inherit" /> : undefined}
+              >
+                {exporting ? "Đang xuất .tar.gz..." : "Xuất gói đề thi (.tar.gz)"}
+              </Button>
+            </Stack>
           </Stack>
         </Paper>
       )}
