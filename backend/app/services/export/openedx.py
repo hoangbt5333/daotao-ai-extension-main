@@ -9,13 +9,18 @@ import tarfile
 import shutil
 import json
 import xml.etree.ElementTree as ET
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Set, Tuple
 from urllib.parse import urlparse, parse_qs
 from app.services.export.base import Exporter
 from app.services.export.helpers import resolve_question_display_name
 from app.services.export.video_quiz_helper import build_invideoquiz_unit
 from app.services.export.video_quiz_helper import extract_youtube_id
 from app.services.export.embed_helper import build_embed_iframe
+from app.services.export.exam_olx_builder import build_exam_olx
+from app.services.exam.assessment_store import (
+    load_assessment_snapshot,
+    snapshot_to_parsed_library,
+)
 from app.core.logging import get_logger
 
 
@@ -80,18 +85,41 @@ class OpenEdXExporter(Exporter):
         
         # Create subdirectories inside course
         directories = [
-            "about", "chapter", "sequential", "vertical", 
+            "about", "chapter", "course", "sequential", "vertical", 
             "problem", "video", "static", "policies", "html", "info", "assets", "drafts"
         ]
         
         for directory in directories:
             os.makedirs(os.path.join(course_dir, directory), exist_ok=True)
     
+    @staticmethod
+    def _resolve_assessment_payload(
+        subsection: Dict[str, Any],
+        assessments_map: Dict[str, Any],
+    ) -> Tuple[Dict[str, Any], Any]:
+        """Load (exam_config, ParsedLibrary) for an assessment subsection."""
+        aid = (subsection.get("assessment_id") or "").strip()
+        snapshot = subsection.get("assessment_data")
+        if not snapshot and aid:
+            snapshot = assessments_map.get(aid) or load_assessment_snapshot(aid)
+        if not snapshot:
+            sub_title = subsection.get("title") or aid or "Bài kiểm tra"
+            raise ValueError(
+                f"Không tìm thấy dữ liệu lưu tạm cho '{sub_title}'. "
+                "Vui lòng lưu lại bài tập hoặc tải file .json tương ứng."
+            )
+        return snapshot_to_parsed_library(snapshot)
+
     def _export_course_structure(self, data: Dict[str, Any], output_dir: str):
         """Export course structure to OpenEdX format"""
         outline = data.get("outline", [])
         questions = data.get("questions", [])
         uploaded_assets = data.get("uploaded_assets") or data.get("uploaded_pdfs", [])
+        assessments_map: Dict[str, Any] = data.get("assessments") or {}
+
+        org = (data.get("org") or "SoDiTEC").strip() or "SoDiTEC"
+        course_code = (data.get("course") or "TDC01").strip() or "TDC01"
+        run = (data.get("run") or "2024-May").strip() or "2024-May"
         
         # Get course directory path
         course_dir = os.path.join(output_dir, 'course')
@@ -99,6 +127,11 @@ class OpenEdXExporter(Exporter):
         
         # Process outline and create XML files
         has_video_quiz = False
+        enable_timed_exams = False
+        enable_subsection_gating = False
+        used_advanced_modules: Set[str] = set()
+        used_hex20: Set[str] = set()
+        graded_format_counts: Dict[str, int] = {}
         chapter_ids = []
         sequential_ids = []
         vertical_ids = []
@@ -112,6 +145,37 @@ class OpenEdXExporter(Exporter):
             
             # Create subsections (sequentials)
             for subsection_idx, subsection in enumerate(chapter.get('subsections', [])):
+                sub_kind = (subsection.get('kind') or '').strip().lower()
+                if sub_kind == 'assessment' or subsection.get('assessment_id') or subsection.get('assessment_data'):
+                    exam_cfg, parsed_lib = self._resolve_assessment_payload(subsection, assessments_map)
+                    merged_cfg = dict(exam_cfg)
+                    merged_cfg["org"] = org
+                    merged_cfg["course"] = course_code
+                    merged_cfg["run"] = run
+                    merged_cfg["publish_on_import"] = True
+                    if (subsection.get("title") or "").strip():
+                        merged_cfg["exam_name"] = subsection["title"].strip()
+
+                    olx_meta = build_exam_olx(
+                        course_dir=course_dir,
+                        exam_config=merged_cfg,
+                        library=parsed_lib,
+                        used_hex20=used_hex20,
+                    )
+                    for seq_id in olx_meta["sequential_ids"]:
+                        chapter_sequential_ids.append(seq_id)
+                        sequential_ids.append(seq_id)
+
+                    used_advanced_modules.update(olx_meta["used_advanced_modules"])
+                    enable_timed_exams = enable_timed_exams or bool(olx_meta["enable_timed_exams"])
+                    enable_subsection_gating = enable_subsection_gating or bool(olx_meta["enable_subsection_gating"])
+
+                    if merged_cfg.get("graded", True):
+                        fmt = (merged_cfg.get("format") or "Homework").strip()
+                        if fmt:
+                            graded_format_counts[fmt] = graded_format_counts.get(fmt, 0) + 1
+                    continue
+
                 sequential_id = self._generate_uuid()
                 chapter_sequential_ids.append(sequential_id)
                 sequential_ids.append(sequential_id)
@@ -128,6 +192,7 @@ class OpenEdXExporter(Exporter):
                     u_type = (unit.get('type') or '').strip().lower()
                     if u_type == 'video_quiz':
                         has_video_quiz = True
+                        used_advanced_modules.add("invideoquiz_v2")
                         build_invideoquiz_unit(
                             course_dir=course_dir,
                             unit_title=unit.get('title', 'Untitled Unit'),
@@ -146,7 +211,11 @@ class OpenEdXExporter(Exporter):
                     f.write(sequential_xml)
             
             # Create chapter XML with sequential references
-            chapter_xml = self._create_chapter_xml_with_references(chapter.get('title', 'Untitled Chapter'), chapter_sequential_ids)
+            chapter_xml = self._create_chapter_xml_with_references(
+                chapter.get('title', 'Untitled Chapter'),
+                chapter_sequential_ids,
+                visible_to_staff_only=bool(chapter.get('visible_to_staff_only', False)),
+            )
             with open(os.path.join(course_dir, 'chapter', f'{chapter_id}.xml'), 'w', encoding='utf-8') as f:
                 f.write(chapter_xml)
         
@@ -156,14 +225,40 @@ class OpenEdXExporter(Exporter):
         # Copy uploaded assets (PDF, MP3, ...) to static directory
         self._copy_assets_to_static(uploaded_assets, course_dir)
         
-        # Create policies/assets.json
-        self._create_assets_json(course_dir)
-        
-        # Create final course.xml with chapter references
-        self._create_final_course_xml(course_dir, chapter_ids)
+        # Create final course.xml and course/{run}.xml
+        self._create_final_course_xml(
+            course_dir,
+            chapter_ids,
+            org=org,
+            course_code=course_code,
+            run=run,
+            advanced_modules=sorted(used_advanced_modules),
+            enable_timed_exams=enable_timed_exams,
+            enable_subsection_gating=enable_subsection_gating,
+        )
 
-        # Ensure policies/{run}/policy.json declared advanced_modules if video quiz present
-        self._ensure_policy_json(course_dir, run="2024-May", has_video_quiz=has_video_quiz)
+        # Create policies/assets.json (reads org/course/url_name from course.xml)
+        self._create_assets_json(course_dir)
+        assets_xml_path = os.path.join(course_dir, "assets", "assets.xml")
+        if not os.path.exists(assets_xml_path):
+            with open(assets_xml_path, "w", encoding="utf-8") as f:
+                f.write("<assets/>")
+
+        # Ensure policies/{run}/policy.json & grading_policy.json
+        self._ensure_policy_json(
+            course_dir,
+            run=run,
+            has_video_quiz=has_video_quiz,
+            advanced_modules=sorted(used_advanced_modules),
+            enable_timed_exams=enable_timed_exams,
+            enable_subsection_gating=enable_subsection_gating,
+        )
+        self._ensure_grading_policy_json(
+            course_dir,
+            run=run,
+            graded_format_counts=graded_format_counts,
+            custom_grading_policy=data.get("grading_policy"),
+        )
     
     def _generate_uuid(self) -> str:
         """Generate UUID for OpenEdX components"""
@@ -177,20 +272,47 @@ class OpenEdXExporter(Exporter):
         course_elem.set("course", "TDC01")
         return ET.tostring(course_elem, encoding='unicode')
     
-    def _create_final_course_xml(self, course_dir: str, chapter_ids: List[str]):
-        """Create final course.xml with chapter references"""
+    def _create_final_course_xml(
+        self,
+        course_dir: str,
+        chapter_ids: List[str],
+        *,
+        org: str = "SoDiTEC",
+        course_code: str = "TDC01",
+        run: str = "2024-May",
+        advanced_modules: Optional[List[str]] = None,
+        enable_timed_exams: bool = False,
+        enable_subsection_gating: bool = False,
+    ):
+        """Create course.xml and course/{run}.xml with chapter references and course flags."""
         course_elem = ET.Element("course")
-        course_elem.set("url_name", "2024-May")
-        course_elem.set("org", "SoDiTEC")
-        course_elem.set("course", "TDC01")
-        
-        for chapter_id in chapter_ids:
-            chapter_elem = ET.SubElement(course_elem, "chapter")
-            chapter_elem.set("url_name", chapter_id)
-        
+        course_elem.set("url_name", run)
+        course_elem.set("org", org)
+        course_elem.set("course", course_code)
+
         course_xml = ET.tostring(course_elem, encoding='unicode')
         with open(os.path.join(course_dir, 'course.xml'), 'w', encoding='utf-8') as f:
             f.write(course_xml)
+
+        run_dir = os.path.join(course_dir, 'course')
+        os.makedirs(run_dir, exist_ok=True)
+        run_elem = ET.Element("course")
+        if advanced_modules:
+            run_elem.set("advanced_modules", json.dumps(advanced_modules))
+        if enable_subsection_gating:
+            run_elem.set("enable_subsection_gating", "true")
+        if enable_timed_exams:
+            run_elem.set("enable_timed_exams", "true")
+
+        for chapter_id in chapter_ids:
+            chapter_elem = ET.SubElement(run_elem, "chapter")
+            chapter_elem.set("url_name", chapter_id)
+
+        wiki_elem = ET.SubElement(run_elem, "wiki")
+        wiki_elem.set("slug", f"{org}.{course_code}.{run}")
+
+        with open(os.path.join(run_dir, f'{run}.xml'), 'w', encoding='utf-8') as f:
+            f.write(ET.tostring(run_elem, encoding='unicode'))
     
     def _create_chapter_xml(self, chapter_title: str, chapter_id: str) -> str:
         """Create chapter.xml file"""
@@ -199,10 +321,17 @@ class OpenEdXExporter(Exporter):
         chapter_elem.set("url_name", chapter_id)
         return ET.tostring(chapter_elem, encoding='unicode')
     
-    def _create_chapter_xml_with_references(self, chapter_title: str, sequential_ids: List[str]) -> str:
+    def _create_chapter_xml_with_references(
+        self,
+        chapter_title: str,
+        sequential_ids: List[str],
+        visible_to_staff_only: bool = False,
+    ) -> str:
         """Create chapter.xml file with sequential references"""
         chapter_elem = ET.Element("chapter")
         chapter_elem.set("display_name", chapter_title)
+        if visible_to_staff_only:
+            chapter_elem.set("visible_to_staff_only", "true")
         
         for seq_id in sequential_ids:
             seq_elem = ET.SubElement(chapter_elem, "sequential")
@@ -667,11 +796,23 @@ class OpenEdXExporter(Exporter):
                     file_path = os.path.join(root, file)
                     arcname = os.path.relpath(file_path, source_dir)
                     tar.add(file_path, arcname=arcname) 
-    def _ensure_policy_json(self, course_dir: str, run: str, has_video_quiz: bool):
-        """Ensure policies/{run}/policy.json includes advanced_modules if video quiz is present.
+    def _ensure_policy_json(
+        self,
+        course_dir: str,
+        run: str,
+        has_video_quiz: bool,
+        advanced_modules: Optional[List[str]] = None,
+        enable_timed_exams: bool = False,
+        enable_subsection_gating: bool = False,
+    ):
+        """Ensure policies/{run}/policy.json includes advanced_modules and exam flags.
         Merges into existing policy without overwriting other keys.
         """
-        if not has_video_quiz:
+        merged_modules = list(advanced_modules or [])
+        if has_video_quiz and "invideoquiz_v2" not in merged_modules:
+            merged_modules.append("invideoquiz_v2")
+
+        if not merged_modules and not enable_timed_exams and not enable_subsection_gating:
             return
 
         run_policy_dir = os.path.join(course_dir, "policies", run)
@@ -693,9 +834,96 @@ class OpenEdXExporter(Exporter):
         adv = policy_data[course_key].get("advanced_modules", [])
         if not isinstance(adv, list):
             adv = []
-        if "invideoquiz_v2" not in adv:
-            adv.append("invideoquiz_v2")
+        for mod in merged_modules:
+            if mod not in adv:
+                adv.append(mod)
         policy_data[course_key]["advanced_modules"] = adv
+
+        if enable_timed_exams:
+            policy_data[course_key]["enable_timed_exams"] = True
+        if enable_subsection_gating:
+            policy_data[course_key]["enable_subsection_gating"] = True
 
         with open(policy_path, "w", encoding="utf-8") as f:
             json.dump(policy_data, f, ensure_ascii=False, indent=2)
+
+    def _ensure_grading_policy_json(
+        self,
+        course_dir: str,
+        run: str,
+        graded_format_counts: Dict[str, int],
+        custom_grading_policy: Any = None,
+    ) -> None:
+        """Write policies/{run}/grading_policy.json matching actual graded subsections."""
+        if not graded_format_counts and not custom_grading_policy:
+            return
+
+        short_labels = {
+            "Homework": "HW",
+            "Final Exam": "Final",
+            "Midterm Exam": "Midterm",
+            "Lab": "Lab",
+        }
+
+        grader_list: List[Dict[str, Any]] = []
+        if isinstance(custom_grading_policy, list) and custom_grading_policy:
+            for item in custom_grading_policy:
+                if not isinstance(item, dict):
+                    continue
+                g_type = (item.get("type") or "").strip()
+                if not g_type:
+                    continue
+                weight = float(item.get("weight", 0))
+                if weight <= 0:
+                    continue
+                actual_count = graded_format_counts.get(g_type, 1)
+                min_count = int(item.get("min_count") or actual_count or 1)
+                drop_count = int(item.get("drop_count") or 0)
+                grader_list.append({
+                    "type": g_type,
+                    "short_label": (item.get("short_label") or short_labels.get(g_type) or g_type[:10]),
+                    "weight": round(weight, 4),
+                    "min_count": max(1, min_count),
+                    "drop_count": max(0, drop_count),
+                })
+        elif isinstance(custom_grading_policy, dict) and custom_grading_policy:
+            for g_type, raw_weight in custom_grading_policy.items():
+                weight = float(raw_weight or 0)
+                if weight <= 0:
+                    continue
+                actual_count = graded_format_counts.get(g_type, 1)
+                grader_list.append({
+                    "type": g_type,
+                    "short_label": short_labels.get(g_type) or g_type[:10],
+                    "weight": round(weight, 4),
+                    "min_count": max(1, actual_count),
+                    "drop_count": 0,
+                })
+
+        if not grader_list and graded_format_counts:
+            formats = list(graded_format_counts.keys())
+            n = len(formats)
+            running = 0.0
+            for idx, g_type in enumerate(formats):
+                if idx == n - 1:
+                    w = round(max(0.0, 1.0 - running), 4)
+                else:
+                    w = round(1.0 / n, 4)
+                    running += w
+                grader_list.append({
+                    "type": g_type,
+                    "short_label": short_labels.get(g_type) or g_type[:10],
+                    "weight": w,
+                    "min_count": max(1, graded_format_counts[g_type]),
+                    "drop_count": 0,
+                })
+
+        if not grader_list:
+            return
+
+        run_policy_dir = os.path.join(course_dir, "policies", run)
+        os.makedirs(run_policy_dir, exist_ok=True)
+        gp_path = os.path.join(run_policy_dir, "grading_policy.json")
+        payload = {"GRADER": grader_list, "GRADE_CUTOFFS": {"Pass": 0.5}}
+        with open(gp_path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, indent=2)

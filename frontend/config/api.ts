@@ -37,6 +37,7 @@ export const API_ENDPOINTS = {
   // Exam generator (OLX v2)
   EXAM_PARSE_LIBRARIES: `${API_CONFIG.API_BASE_PATH}/exam/parse-libraries`,
   EXAM_EXPORT: `${API_CONFIG.API_BASE_PATH}/exam/export`,
+  EXAM_ASSESSMENTS: `${API_CONFIG.API_BASE_PATH}/exam/assessments`,
 };
 
 // Helper function to get full API URL

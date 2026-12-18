@@ -37,9 +37,27 @@ import CodeIcon from '@mui/icons-material/Code';
 import UploadIcon from '@mui/icons-material/Upload';
 import QuizIcon from '@mui/icons-material/Quiz';
 import LinkIcon from '@mui/icons-material/Link';
+import AssignmentIcon from '@mui/icons-material/Assignment';
+import RefreshIcon from '@mui/icons-material/Refresh';
+import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
+import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 
 // Outline data type
-interface OutlineUnit {
+export interface SavedAssessmentOption {
+  assessment_id: string;
+  title: string;
+  format: string;
+  graded: boolean;
+  is_time_limited: boolean;
+  default_time_limit_minutes: number;
+  total_units: number;
+  total_blocks: number;
+  total_questions_snapshot: number;
+  library_display_name?: string;
+  created_at?: string;
+}
+
+export interface OutlineUnit {
   title: string;
   type?: 'video' | 'pdf' | 'docx' | 'text' | 'video_pdf' | 'audio' | 'embed' | 'video_quiz' | 'link';
   file?: File | null;
@@ -54,12 +72,18 @@ interface OutlineUnit {
   content?: string; // For quiz file or general content
 }
 
-interface OutlineSubsection {
+export interface OutlineSubsection {
   title: string;
   units: OutlineUnit[];
+  kind?: 'lesson' | 'assessment';
+  assessment_id?: string;
+  assessment_format?: string;
+  is_time_limited?: boolean;
+  default_time_limit_minutes?: number;
+  assessment_data?: Record<string, unknown>;
 }
 
-interface OutlineChapter {
+export interface OutlineChapter {
   title: string;
   subsections: OutlineSubsection[];
 }
@@ -71,10 +95,14 @@ export interface OutlineData {
 // Main component
 export default function EditableOutlineTree({
   outlineData,
-  onChange
+  onChange,
+  savedAssessments = [],
+  onRefreshAssessments,
 }: {
   outlineData: OutlineData;
   onChange: (data: OutlineData) => void;
+  savedAssessments?: SavedAssessmentOption[];
+  onRefreshAssessments?: () => void;
 }) {
   // Ensure outlineData has the correct structure
   const safeOutlineData = outlineData || { outline: [] };
@@ -101,6 +129,128 @@ export default function EditableOutlineTree({
     textContent?: string,
     quizFileName?: string
   }>(null);
+
+  const [assessmentDialog, setAssessmentDialog] = useState<null | {
+    mode: 'in_chapter' | 'new_final_chapter';
+    chapterIdx?: number;
+    chapterTitle: string;
+    subsectionTitle: string;
+    selectedId: string;
+    uploadedSnapshot: Record<string, unknown> | null;
+    uploadedFileName: string;
+    error: string;
+  }>(null);
+
+  const openAssessmentDialog = (mode: 'in_chapter' | 'new_final_chapter', chapterIdx?: number) => {
+    if (onRefreshAssessments) onRefreshAssessments();
+    const defaultItem =
+      mode === 'new_final_chapter'
+        ? savedAssessments.find((a) => a.is_time_limited || a.format === 'Final Exam') || savedAssessments[0]
+        : savedAssessments.find((a) => a.format === 'Homework' && !a.is_time_limited) || savedAssessments[0];
+
+    setAssessmentDialog({
+      mode,
+      chapterIdx,
+      chapterTitle: mode === 'new_final_chapter' ? 'Kiểm tra cuối khóa' : '',
+      subsectionTitle: defaultItem?.title || (mode === 'new_final_chapter' ? 'Bài kiểm tra cuối khóa' : 'Homework cuối chương'),
+      selectedId: defaultItem?.assessment_id || '',
+      uploadedSnapshot: null,
+      uploadedFileName: '',
+      error: '',
+    });
+  };
+
+  const handleUploadAssessmentJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !assessmentDialog) return;
+    try {
+      const txt = await file.text();
+      const parsed = JSON.parse(txt);
+      if (!parsed || typeof parsed !== 'object' || !parsed.exam_config || !parsed.library_snapshot) {
+        setAssessmentDialog({
+          ...assessmentDialog,
+          error: 'File JSON không đúng định dạng Homework/Exam (.hw.json).',
+        });
+        return;
+      }
+      setAssessmentDialog({
+        ...assessmentDialog,
+        selectedId: '',
+        uploadedSnapshot: parsed,
+        uploadedFileName: file.name,
+        subsectionTitle: parsed.title || assessmentDialog.subsectionTitle,
+        error: '',
+      });
+    } catch {
+      setAssessmentDialog({
+        ...assessmentDialog,
+        error: 'Không thể đọc file JSON.',
+      });
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleSaveAssessmentToTree = () => {
+    if (!assessmentDialog) return;
+    const newData: OutlineData = JSON.parse(JSON.stringify(safeOutlineData));
+    let newSub: OutlineSubsection;
+
+    if (assessmentDialog.uploadedSnapshot) {
+      const snap = assessmentDialog.uploadedSnapshot;
+      newSub = {
+        title: assessmentDialog.subsectionTitle.trim() || (snap.title as string) || 'Bài tập',
+        units: [],
+        kind: 'assessment',
+        assessment_id: (snap.assessment_id as string) || undefined,
+        assessment_format: (snap.format as string) || 'Homework',
+        is_time_limited: Boolean(snap.is_time_limited),
+        default_time_limit_minutes: Number(snap.default_time_limit_minutes || 0),
+        assessment_data: snap,
+      };
+    } else if (assessmentDialog.selectedId) {
+      const found = savedAssessments.find((a) => a.assessment_id === assessmentDialog.selectedId);
+      if (!found) {
+        setAssessmentDialog({ ...assessmentDialog, error: 'Vui lòng chọn 1 bài Homework/Đề thi hoặc tải file .json.' });
+        return;
+      }
+      newSub = {
+        title: assessmentDialog.subsectionTitle.trim() || found.title,
+        units: [],
+        kind: 'assessment',
+        assessment_id: found.assessment_id,
+        assessment_format: found.format,
+        is_time_limited: found.is_time_limited,
+        default_time_limit_minutes: found.default_time_limit_minutes,
+      };
+    } else {
+      setAssessmentDialog({ ...assessmentDialog, error: 'Vui lòng chọn 1 bài đã lưu tạm hoặc tải file .hw.json.' });
+      return;
+    }
+
+    if (assessmentDialog.mode === 'new_final_chapter') {
+      newData.outline.push({
+        title: assessmentDialog.chapterTitle.trim() || 'Kiểm tra cuối khóa',
+        subsections: [newSub],
+      });
+    } else if (assessmentDialog.chapterIdx !== undefined) {
+      newData.outline[assessmentDialog.chapterIdx].subsections.push(newSub);
+    }
+
+    onChange(newData);
+    setAssessmentDialog(null);
+  };
+
+  const handleMoveSubsection = (chapterIdx: number, subIdx: number, delta: -1 | 1) => {
+    const newData: OutlineData = JSON.parse(JSON.stringify(safeOutlineData));
+    const subs = newData.outline[chapterIdx]?.subsections;
+    if (!subs) return;
+    const targetIdx = subIdx + delta;
+    if (targetIdx < 0 || targetIdx >= subs.length) return;
+    const [moved] = subs.splice(subIdx, 1);
+    subs.splice(targetIdx, 0, moved);
+    onChange(newData);
+  };
 
   // Log dữ liệu outline để debug
   console.log('OutlineData:', safeOutlineData);
@@ -259,22 +409,29 @@ export default function EditableOutlineTree({
     <Paper sx={{ p: 2, mb: 3 }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
         <Typography variant="h6" fontWeight={600}>Outline (có thể chỉnh sửa):</Typography>
-        <Box>
+        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
           <Button 
             variant="outlined" 
             startIcon={<AddIcon />} 
             onClick={() => handleAdd('chapter', {})}
-            sx={{ mr: 1 }}
           >
             Thêm Chương
+          </Button>
+          <Button
+            variant="outlined"
+            color="secondary"
+            startIcon={<AssignmentIcon />}
+            onClick={() => openAssessmentDialog('new_final_chapter')}
+          >
+            Thêm Chương Thi cuối khóa
           </Button>
           <Button 
             variant="outlined" 
             startIcon={<DownloadIcon />} 
             onClick={handleDownload}
           >
-          Tải về JSON
-        </Button>
+            Tải về JSON
+          </Button>
         </Box>
       </Box>
 
@@ -322,18 +479,65 @@ export default function EditableOutlineTree({
               </AccordionSummary>
               <AccordionDetails>
                 {chapter.subsections.length === 0 ? (
-                  <Typography color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
-                    Chưa có mục nhỏ nào. Hãy thêm mục nhỏ đầu tiên!
-                  </Typography>
+                  <Box sx={{ textAlign: 'center', py: 2 }}>
+                    <Typography color="text.secondary" sx={{ mb: 1.5 }}>
+                      Chưa có mục nhỏ nào. Hãy thêm mục nhỏ đầu tiên hoặc gắn Homework!
+                    </Typography>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      color="secondary"
+                      startIcon={<AssignmentIcon />}
+                      onClick={() => openAssessmentDialog('in_chapter', cIdx)}
+                    >
+                      Thêm Homework / Bài kiểm tra vào chương này
+                    </Button>
+                  </Box>
                 ) : (
                   <Box>
-                    {chapter.subsections.map((subsection, sIdx) => (
-                      <Accordion key={`subsection-${cIdx}-${sIdx}`} sx={{ mb: 1, ml: 2 }}>
+                    {chapter.subsections.map((subsection, sIdx) => {
+                      const isAssessment = subsection.kind === 'assessment' || Boolean(subsection.assessment_id) || Boolean(subsection.assessment_data);
+                      return (
+                      <Accordion key={`subsection-${cIdx}-${sIdx}`} sx={{ mb: 1, ml: 2, border: isAssessment ? '1px solid #ce93d8' : undefined }}>
                         <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                          <Box sx={{ display: 'flex', alignItems: 'center', width: '100%' }}>
-                            <Typography sx={{ flexGrow: 1 }}>
+                          <Box sx={{ display: 'flex', alignItems: 'center', width: '100%', gap: 1 }}>
+                            {isAssessment && <AssignmentIcon color="secondary" fontSize="small" />}
+                            <Typography sx={{ flexGrow: 1 }} fontWeight={isAssessment ? 600 : 400}>
                               {subsection.title}
                             </Typography>
+                            {isAssessment && (
+                              <Chip
+                                size="small"
+                                color={subsection.is_time_limited ? 'warning' : 'secondary'}
+                                label={`${subsection.assessment_format || 'Homework'} • ${
+                                  subsection.is_time_limited
+                                    ? `${subsection.default_time_limit_minutes || 0} phút`
+                                    : 'Không tính giờ'
+                                }`}
+                              />
+                            )}
+                            <IconButton
+                              size="small"
+                              disabled={sIdx === 0}
+                              title="Di chuyển lên"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleMoveSubsection(cIdx, sIdx, -1);
+                              }}
+                            >
+                              <ArrowUpwardIcon fontSize="small" />
+                            </IconButton>
+                            <IconButton
+                              size="small"
+                              disabled={sIdx === chapter.subsections.length - 1}
+                              title="Di chuyển xuống"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleMoveSubsection(cIdx, sIdx, 1);
+                              }}
+                            >
+                              <ArrowDownwardIcon fontSize="small" />
+                            </IconButton>
                             <IconButton 
                               size="small" 
                               onClick={(e) => {
@@ -343,15 +547,17 @@ export default function EditableOutlineTree({
                             >
                               <EditIcon fontSize="small" />
                             </IconButton>
-                            <IconButton 
-                              size="small" 
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleAdd('unit', { chapterIdx: cIdx, subIdx: sIdx });
-                              }}
-                            >
-                              <AddIcon fontSize="small" />
-                            </IconButton>
+                            {!isAssessment && (
+                              <IconButton 
+                                size="small" 
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleAdd('unit', { chapterIdx: cIdx, subIdx: sIdx });
+                                }}
+                              >
+                                <AddIcon fontSize="small" />
+                              </IconButton>
+                            )}
                             <IconButton 
                               size="small" 
                               onClick={(e) => {
@@ -364,7 +570,23 @@ export default function EditableOutlineTree({
                           </Box>
                         </AccordionSummary>
                         <AccordionDetails>
-                          {subsection.units.length === 0 ? (
+                          {isAssessment ? (
+                            <Box sx={{ p: 1, bgcolor: '#faf5ff', borderRadius: 1 }}>
+                              <Typography variant="body2" fontWeight={600}>
+                                Bài tập / Kiểm tra tích hợp từ mục Tạo đề thi
+                              </Typography>
+                              <Typography variant="caption" color="text.secondary" display="block">
+                                Loại điểm: <strong>{subsection.assessment_format || 'Homework'}</strong> | Thời gian:{' '}
+                                <strong>
+                                  {subsection.is_time_limited
+                                    ? `${subsection.default_time_limit_minutes || 0} phút (Timed Exam)`
+                                    : 'Không giới hạn giờ'}
+                                </strong>{' '}
+                                | Nguồn:{' '}
+                                {subsection.assessment_data ? 'File .hw.json đính kèm' : `Kho lưu tạm (${subsection.assessment_id})`}
+                              </Typography>
+                            </Box>
+                          ) : subsection.units.length === 0 ? (
                             <Typography color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
                               Chưa có đơn vị học liệu nào. Hãy thêm đơn vị đầu tiên!
                             </Typography>
@@ -424,7 +646,19 @@ export default function EditableOutlineTree({
                           )}
                         </AccordionDetails>
                       </Accordion>
-                    ))}
+                      );
+                    })}
+                    <Box sx={{ mt: 1.5, ml: 2 }}>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        color="secondary"
+                        startIcon={<AssignmentIcon />}
+                        onClick={() => openAssessmentDialog('in_chapter', cIdx)}
+                      >
+                        + Thêm Homework / Bài kiểm tra vào chương này
+                      </Button>
+                    </Box>
                   </Box>
                 )}
               </AccordionDetails>
@@ -681,6 +915,113 @@ export default function EditableOutlineTree({
           <Button onClick={handleDialogSave} variant="contained">Lưu</Button>
         </DialogActions>
       </Dialog>
+
+      {/* Assessment Picker Dialog */}
+      <Dialog open={!!assessmentDialog} onClose={() => setAssessmentDialog(null)} maxWidth="sm" fullWidth>
+        <DialogTitle>
+          {assessmentDialog?.mode === 'new_final_chapter'
+            ? 'Thêm Chương Kiểm tra cuối khóa'
+            : 'Thêm Homework / Bài kiểm tra vào Chương'}
+        </DialogTitle>
+        <DialogContent>
+          {assessmentDialog && (
+            <Stack spacing={2} sx={{ mt: 1 }}>
+              {assessmentDialog.mode === 'new_final_chapter' && (
+                <TextField
+                  label="Tên Chương"
+                  fullWidth
+                  value={assessmentDialog.chapterTitle}
+                  onChange={(e) => setAssessmentDialog({ ...assessmentDialog, chapterTitle: e.target.value })}
+                />
+              )}
+
+              <Box>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                  <Typography variant="subtitle2">
+                    1. Chọn bài đã lưu tạm từ mục Tạo đề thi
+                  </Typography>
+                  {onRefreshAssessments && (
+                    <Button
+                      size="small"
+                      startIcon={<RefreshIcon />}
+                      onClick={onRefreshAssessments}
+                    >
+                      Làm mới
+                    </Button>
+                  )}
+                </Box>
+                <FormControl fullWidth size="small">
+                  <InputLabel>Chọn Homework / Đề thi đã lưu</InputLabel>
+                  <Select
+                    value={assessmentDialog.selectedId}
+                    label="Chọn Homework / Đề thi đã lưu"
+                    onChange={(e) => {
+                      const id = e.target.value as string;
+                      const found = savedAssessments.find((a) => a.assessment_id === id);
+                      setAssessmentDialog({
+                        ...assessmentDialog,
+                        selectedId: id,
+                        uploadedSnapshot: null,
+                        uploadedFileName: '',
+                        subsectionTitle: found ? found.title : assessmentDialog.subsectionTitle,
+                        error: '',
+                      });
+                    }}
+                  >
+                    {savedAssessments.length === 0 && (
+                      <MenuItem value="" disabled>
+                        Chưa có bài nào được lưu tạm ở mục Tạo đề thi
+                      </MenuItem>
+                    )}
+                    {savedAssessments.map((item) => (
+                      <MenuItem key={item.assessment_id} value={item.assessment_id}>
+                        {item.title} ({item.format} •{' '}
+                        {item.is_time_limited ? `${item.default_time_limit_minutes} phút` : 'Không tính giờ'})
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              </Box>
+
+              <Divider>HOẶC</Divider>
+
+              <Box>
+                <Typography variant="subtitle2" sx={{ mb: 1 }}>
+                  2. Tải lên file cấu hình (.hw.json) từ máy tính
+                </Typography>
+                <Button variant="outlined" component="label" startIcon={<UploadIcon />} fullWidth>
+                  {assessmentDialog.uploadedFileName || 'Chọn file .hw.json / .json'}
+                  <input
+                    type="file"
+                    hidden
+                    accept=".json,.hw.json,application/json"
+                    onChange={handleUploadAssessmentJson}
+                  />
+                </Button>
+              </Box>
+
+              <TextField
+                label="Tên hiển thị bài kiểm tra (Subsection)"
+                fullWidth
+                value={assessmentDialog.subsectionTitle}
+                onChange={(e) => setAssessmentDialog({ ...assessmentDialog, subsectionTitle: e.target.value })}
+              />
+
+              {assessmentDialog.error && (
+                <Typography variant="body2" color="error">
+                  {assessmentDialog.error}
+                </Typography>
+              )}
+            </Stack>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setAssessmentDialog(null)}>Hủy</Button>
+          <Button onClick={handleSaveAssessmentToTree} variant="contained" color="secondary">
+            Gắn vào Khóa học
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Paper>
   );
-} 
+}

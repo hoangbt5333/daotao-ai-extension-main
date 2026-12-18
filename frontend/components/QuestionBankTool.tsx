@@ -29,6 +29,7 @@ import Select from '@mui/material/Select';
 import InputLabel from '@mui/material/InputLabel';
 import FormControl from '@mui/material/FormControl';
 import { API_CONFIG } from '../config/api';
+import { QuestionBankParseMode, QuestionBankWorkspaceState, useWorkspace } from '../context/WorkspaceContext';
 
 const steps = [
   "Upload/Paste câu hỏi",
@@ -56,18 +57,44 @@ interface Question {
 }
 
 export default function QuestionBankTool() {
-  const [activeStep, setActiveStep] = useState(0);
-  const [questionPrefix, setQuestionPrefix] = useState<string>("");
-  const [questionsText, setQuestionsText] = useState("");
-  const [userTags, setUserTags] = useState<string[]>([]);
+  const { qbState, setQbState, resetQbState } = useWorkspace();
+
+  const updateQbField = <K extends keyof QuestionBankWorkspaceState>(
+    key: K,
+    valOrUpdater: QuestionBankWorkspaceState[K] | ((prev: QuestionBankWorkspaceState[K]) => QuestionBankWorkspaceState[K])
+  ) => {
+    setQbState((prev) => ({
+      ...prev,
+      [key]:
+        typeof valOrUpdater === "function"
+          ? (valOrUpdater as (p: QuestionBankWorkspaceState[K]) => QuestionBankWorkspaceState[K])(prev[key])
+          : valOrUpdater,
+    }));
+  };
+
+  const activeStep = qbState.activeStep;
+  const setActiveStep = (v: number | ((p: number) => number)) => updateQbField("activeStep", v);
+  const questionPrefix = qbState.questionPrefix;
+  const setQuestionPrefix = (v: string) => updateQbField("questionPrefix", v);
+  const questionsText = qbState.questionsText;
+  const setQuestionsText = (v: string) => updateQbField("questionsText", v);
+  const userTags = qbState.userTags;
+  const setUserTags = (v: string[] | ((p: string[]) => string[])) => updateQbField("userTags", v);
   const [tagsInput, setTagsInput] = useState<string>("");
-  const [tagsExplanation, setTagsExplanation] = useState<string>("");
-  const [processedQuestions, setProcessedQuestions] = useState<Question[]>([]);
-  const [libraryName, setLibraryName] = useState("Question Bank");
+  const tagsExplanation = qbState.tagsExplanation;
+  const setTagsExplanation = (v: string) => updateQbField("tagsExplanation", v);
+  const processedQuestions = qbState.processedQuestions as Question[];
+  const setProcessedQuestions = (v: Question[] | ((p: Question[]) => Question[])) =>
+    updateQbField("processedQuestions", v);
+  const libraryName = qbState.libraryName;
+  const setLibraryName = (v: string) => updateQbField("libraryName", v);
   const [loading, setLoading] = useState(false);
-  const [tarFile, setTarFile] = useState<string | null>(null);
-  const [org, setOrg] = useState("SoDiTEC");
-  const [libraryCode, setLibraryCode] = useState("2025-2");
+  const tarFile = qbState.tarFile;
+  const setTarFile = (v: string | null) => updateQbField("tarFile", v);
+  const org = qbState.org;
+  const setOrg = (v: string) => updateQbField("org", v);
+  const libraryCode = qbState.libraryCode;
+  const setLibraryCode = (v: string) => updateQbField("libraryCode", v);
   const [startTime, setStartTime] = useState<Dayjs | null>(dayjs('2030-01-01T00:00:00Z'));
   const [editIndex, setEditIndex] = useState<number | null>(null);
   const [editQuestion, setEditQuestion] = useState<Question | null>(null);
@@ -75,28 +102,22 @@ export default function QuestionBankTool() {
   const [editTags, setEditTags] = useState<string[]>([]);
   const [editTagInput, setEditTagInput] = useState<string>("");
   const [showExitConfirm, setShowExitConfirm] = useState(false);
-  // parseMode: 'llm' | 'custom_single' | 'multiple_select' | 'text_input' | 'numerical' | 'dropdown'
-  type ParseMode = 'llm' | 'custom_single' | 'multiple_select' | 'text_input' | 'numerical' | 'dropdown';
-  const [parseMode, setParseMode] = useState<ParseMode>('custom_single');
-  const [userFormat, setUserFormat] = useState('');
-  const [totalQuestions, setTotalQuestions] = useState(0);
+  type ParseMode = QuestionBankParseMode;
+  const parseMode = qbState.parseMode;
+  const setParseMode = (v: ParseMode) => updateQbField("parseMode", v);
+  const userFormat = qbState.userFormat;
+  const setUserFormat = (v: string) => updateQbField("userFormat", v);
+  const totalQuestions = qbState.totalQuestions;
+  const setTotalQuestions = (v: number) => updateQbField("totalQuestions", v);
   const [showGuide, setShowGuide] = useState(false);
-  const [partialCreditMethod, setPartialCreditMethod] = useState<'none' | 'halves' | 'EDC'>('none');
+  const partialCreditMethod = qbState.partialCreditMethod;
+  const setPartialCreditMethod = (v: 'none' | 'halves' | 'EDC') => updateQbField("partialCreditMethod", v);
 
   // Tạo bộ câu hỏi mới (làm sạch dữ liệu và về bước 1)
   const handleCreateNew = () => {
-    setQuestionsText("");
-    setQuestionPrefix("");
-    setProcessedQuestions([]);
-    setTotalQuestions(0);
-    setTarFile(null);
-    setUserTags([]);
+    resetQbState();
     setTagsInput("");
-    setTagsExplanation("");
-    setLibraryName("Question Bank");
     closeEditDialog();
-    setPartialCreditMethod('none');
-    setActiveStep(0);
   };
 
   const BACKEND = API_CONFIG.BACKEND_URL;
